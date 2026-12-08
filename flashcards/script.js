@@ -67,7 +67,7 @@ function save(){try{localStorage.setItem("jp-packs-v3",JSON.stringify(st))}catch
 let st=load(),cur=null,shown=false,view="study",typedCorrect=null;
 st.mode=st.mode||"ro";st.dir=st.dir||"jp2cs";
 st.typeMode=st.typeMode===true;st.answerScript=st.answerScript==="romaji"?"romaji":"kana";
-if(st.dir==="cs2jp")st.typeMode=false;
+if(st.dir!=="cs2jp")st.typeMode=false;
 const pack=()=>st.packs[st.sel];
 const sk=()=>st.dir==="cs2jp"?"s2":"s";
 const valid=c=>c.ro&&(st.dir!=="cs2jp"||c.cs);
@@ -96,9 +96,9 @@ function next(){
   cur=pick();shown=false;typedCorrect=null;
   $("typedAnswer").value="";$("typedAnswer").disabled=false;
   render();
-  if(cur&&st.typeMode&&st.dir==="jp2cs")$("typedAnswer").focus()}
+  if(cur&&st.typeMode&&st.dir==="cs2jp")$("typedAnswer").focus()}
 function grade(r){
-  if(!cur||!shown)return;
+  if(!cur||(!shown&&!(st.typeMode&&st.dir==="cs2jp"&&r===4)))return;
   const s=cur[sk()]||(cur[sk()]={d:r,n:0,k:[0,0,0,0]});
   s.d=s.n?0.7*r+0.3*s.d:r;s.n++;s.k[r-1]++;
   save();next()}
@@ -120,8 +120,8 @@ function render(){
   fillSel($("packSel"));
   ["jp","both","ro"].forEach(m=>$("m-"+m).setAttribute("aria-pressed",st.mode===m));
   $("dir").textContent=dirText();
-  const rev=st.dir==="cs2jp",typing=st.typeMode&&!rev;
-  $("typeControls").classList.toggle("hidden",rev);
+  const rev=st.dir==="cs2jp",typing=st.typeMode&&rev;
+  $("typeControls").classList.toggle("hidden",!rev);
   $("typeMode").checked=typing;
   $("displayMode").classList.toggle("hidden",typing);
   $("answerScript").classList.toggle("hidden",!typing);
@@ -174,8 +174,8 @@ function render(){
     an.children[1].textContent=st.answerScript==="kana"?toKana(cur.ro):roDisp(cur.ro);
   }else if(shown){an.children[0].textContent=rev?top:"";an.children[1].textContent=rev?main:(cur.cs||"(empty)")}
   else c.children[3].textContent=typing?"Type the Japanese answer below":"Tap to show the answer";
-  rb.forEach(b=>b.disabled=!shown)}
-$("card").onclick=()=>{if(!cur){next();return}if(st.typeMode&&st.dir==="jp2cs")return;shown=!shown;render()};
+  rb.forEach(b=>b.disabled=!shown&&!(typing&&b.id==="r4"))}
+$("card").onclick=()=>{if(!cur){next();return}if(st.typeMode&&st.dir==="cs2jp")return;shown=!shown;render()};
 $("typedAnswerForm").onsubmit=e=>{e.preventDefault();checkTypedAnswer()};
 $("typeMode").onchange=e=>{
   st.typeMode=e.target.checked;shown=false;typedCorrect=null;$("typedAnswer").value="";save();render();
@@ -188,7 +188,7 @@ function setAnswerScript(script){
   if(st.typeMode)$("typedAnswer").focus()}
 [1,2,3,4].forEach(n=>$("r"+n).onclick=()=>grade(n));
 [["jp","m-jp"],["both","m-both"],["ro","m-ro"]].forEach(([m,id])=>$(id).onclick=()=>{st.mode=m;save();render()});
-function flipDir(){st.dir=st.dir==="cs2jp"?"jp2cs":"cs2jp";if(st.dir==="cs2jp")st.typeMode=false;save();if(view==="stats")renderStats();else next()}
+function flipDir(){st.dir=st.dir==="cs2jp"?"jp2cs":"cs2jp";if(st.dir!=="cs2jp")st.typeMode=false;save();if(view==="stats")renderStats();else next()}
 $("dir").onclick=flipDir;$("statDir").onclick=flipDir;
 $("packSel").onchange=e=>{st.sel=+e.target.value;save();next()};
 document.addEventListener("keydown",e=>{
