@@ -98,7 +98,11 @@ function next(){
   render();
   if(cur&&st.typeMode&&st.dir==="cs2jp")$("typedAnswer").focus()}
 function grade(r){
-  if(!cur||(!shown&&!(st.typeMode&&st.dir==="cs2jp"&&r===4)))return;
+  if(!cur)return;
+  if(!shown){
+    if(st.typeMode&&st.dir==="cs2jp"&&r===4){
+      typedCorrect=null;shown=true;render();$("r4").focus()}
+    return}
   const s=cur[sk()]||(cur[sk()]={d:r,n:0,k:[0,0,0,0]});
   s.d=s.n?0.7*r+0.3*s.d:r;s.n++;s.k[r-1]++;
   save();next()}
@@ -170,7 +174,7 @@ function render(){
     c.children[1].classList.add("jp");
   }
   if(shown&&typing){
-    an.children[0].textContent=typedCorrect?"Correct":"Not quite";
+    an.children[0].textContent=typedCorrect===null?"Answer":typedCorrect?"Correct":"Not quite";
     an.children[1].textContent=st.answerScript==="kana"?toKana(cur.ro):roDisp(cur.ro);
   }else if(shown){an.children[0].textContent=rev?top:"";an.children[1].textContent=rev?main:(cur.cs||"(empty)")}
   else c.children[3].textContent=typing?"Type the Japanese answer below":"Tap or press Space to show the answer";
