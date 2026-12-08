@@ -74,10 +74,18 @@ const LV={1:["Easy","easy"],2:["Medium","medium"],3:["Hard","hard"],4:["Don't kn
 function info(c){
   const s=c[sk()];if(!s||!s.n)return["New","new",-1];
   const l=LV[Math.min(4,Math.max(1,Math.round(s.d)))];return[l[0],l[1],s.d]}
-const weight=c=>{const s=c[sk()];return Math.pow(2,(s&&s.n?s.d:3)-1)};   // Easy 1, Medium 2, Hard 4, Don't know 8, New 4
+const WEIGHT={easy:1,medium:2,hard:4,dk:8};
+const weight=c=>WEIGHT[info(c)[1]]||4;
+const BATCH_SIZE=20;
+function activeBatch(v){
+  for(let start=0;start<v.length;start+=BATCH_SIZE){
+    const cards=v.slice(start,start+BATCH_SIZE).filter(c=>info(c)[1]!=="easy");
+    if(cards.length)return{start,cards}}
+  return{start:Math.max(0,Math.ceil(v.length/BATCH_SIZE)-1)*BATCH_SIZE,cards:[]}}
 function pick(){
-  const v=pack().cards.filter(valid);if(!v.length)return null;
-  const pool=v.length>1?v.filter(c=>c!==cur):v,w=pool.map(weight);
+  const batch=activeBatch(pack().cards.filter(valid));if(!batch.cards.length)return null;
+  const unseen=batch.cards.filter(c=>{const s=c[sk()];return !s||!s.n});
+  const pool=unseen.length?unseen:(batch.cards.length>1?batch.cards.filter(c=>c!==cur):batch.cards),w=pool.map(weight);
   let r=Math.random()*w.reduce((a,b)=>a+b,0);
   for(let i=0;i<pool.length;i++){r-=w[i];if(r<=0)return pool[i]}
   return pool[pool.length-1]}
@@ -96,14 +104,25 @@ function render(){
   fillSel($("packSel"));
   ["jp","both","ro"].forEach(m=>$("m-"+m).setAttribute("aria-pressed",st.mode===m));
   $("dir").textContent=dirText();
-  const v=pack().cards.filter(valid),seen=v.filter(c=>info(c)[2]>=0).length,easy=v.filter(c=>info(c)[1]==="easy").length;
-  $("cnt").textContent=seen+" of "+v.length+" seen · "+easy+" easy";
+  const v=pack().cards.filter(valid),counts={dk:0,hard:0,medium:0,easy:0,new:0};
+  v.forEach(c=>counts[info(c)[1]]++);
+  const batch=activeBatch(v),batchCount=Math.ceil(v.length/BATCH_SIZE);
+  const seen=v.length-counts.new,easy=counts.easy;
+  $("cnt").textContent=seen+" of "+v.length+" seen · "+easy+" easy · batch "+(v.length?batch.start/BATCH_SIZE+1:0)+"/"+batchCount;
   $("pct").textContent=v.length?Math.round(easy/v.length*100)+"% easy":"";
-  $("bar").style.width=(v.length?easy/v.length*100:0)+"%";
+  const bar=$("bar"),distribution=[["dk","Don't know"],["hard","Hard"],["medium","Medium"],["easy","Easy"],["new","New"]];
+  bar.innerHTML="";
+  distribution.forEach(([key,label])=>{
+    const segment=document.createElement("span");
+    segment.className=key;
+    segment.style.width=(v.length?counts[key]/v.length*100:0)+"%";
+    segment.title=label+": "+counts[key];
+    bar.appendChild(segment)});
+  bar.parentElement.setAttribute("aria-label",distribution.map(([key,label])=>label+": "+counts[key]).join(", "));
   const c=$("card"),rb=document.querySelectorAll("#rate button");
   if(!cur){
     c.innerHTML='<div class="hint"></div>';
-    c.firstChild.textContent="No cards for this direction yet. Add some under Edit packs.";
+    c.firstChild.textContent=v.length?"All words in this pack are Easy!":"No cards for this direction yet. Add some under Edit packs.";
     rb.forEach(b=>b.disabled=true);return}
   const rev=st.dir==="cs2jp";
   c.innerHTML='<div class="small"></div><div class="front"></div><div class="ans"><div class="small"></div><div class="main"></div></div><div class="hint"></div>';
@@ -135,6 +154,7 @@ document.addEventListener("keydown",e=>{
 function renderStats(){
   fillSel($("statSel"));$("statDir").textContent=dirText();
   const v=pack().cards.filter(valid),cnt={};
+  $("resetAll").disabled=!pack().cards.some(c=>c.s||c.s2);
   v.forEach(c=>{const n=info(c)[0];cnt[n]=(cnt[n]||0)+1});
   $("statNote").textContent=v.length+" cards · hardest first";
   const d=$("dist"),lg=$("legend");d.innerHTML="";lg.innerHTML="";
@@ -150,10 +170,22 @@ function renderStats(){
     const a=document.createElement("div"),j=document.createElement("b"),ro=document.createElement("span");
     j.textContent=toKana(c.ro);ro.className="mu";ro.textContent=" "+roDisp(c.ro);a.append(j,ro);
     const bd=document.createElement("span");bd.className="bd "+k;bd.textContent=n;
+    const status=document.createElement("div");status.className="st-status";
+    const reset=document.createElement("button");reset.className="btn";reset.type="button";reset.textContent="Reset";
+    reset.disabled=!(c.s||c.s2);reset.title="Reset progress for this word in both directions";
+    reset.setAttribute("aria-label","Reset progress for "+roDisp(c.ro));
+    reset.onclick=()=>{delete c.s;delete c.s2;save();renderStats()};
+    status.append(bd,reset);
     const z=document.createElement("div");z.className="mu";z.textContent=c.cs||"(no Czech yet)";
     const sn=c[sk()],se=document.createElement("div");se.className="mu";se.textContent=sn&&sn.n?"seen "+sn.n+"×":"not seen yet";
-    r.append(a,bd,z,se);box.appendChild(r)})}
+    r.append(a,status,z,se);box.appendChild(r)})}
 $("statSel").onchange=e=>{st.sel=+e.target.value;save();renderStats()};
+$("resetAll").onclick=()=>{
+  const cards=pack().cards;
+  if(!cards.some(c=>c.s||c.s2))return;
+  if(!confirm("Reset all learning progress for this pack in both directions?"))return;
+  cards.forEach(c=>{delete c.s;delete c.s2});
+  save();renderStats()};
 
 /* edit view */
 let nameMode=null,delArmed=false,delT;

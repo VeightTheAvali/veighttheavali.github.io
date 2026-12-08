@@ -119,10 +119,15 @@ button {
 }
 
 .bar i {
-  display: block;
-  width: 0;
+  display: flex;
+  width: 100%;
   height: 100%;
-  background: var(--good);
+}
+
+.bar i > span {
+  flex: 0 0 auto;
+  height: 100%;
+  background: currentColor;
   transition: width 0.3s;
 }
 
@@ -152,7 +157,7 @@ button {
 }
 
 .front.jp {
-  font-family: "Shippori Mincho", serif;
+  font-family: "Noto Sans", system-ui, sans-serif;
 }
 
 .hint {
@@ -289,7 +294,7 @@ button {
 }
 
 .jpans .main {
-  font: 700 44px/1.2 "Shippori Mincho", serif;
+  font: 700 44px/1.2 "Noto Sans", system-ui, sans-serif;
 }
 
 .er input {
@@ -392,8 +397,20 @@ textarea {
   background: var(--card);
 }
 
+.st-status {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+  gap: 8px;
+}
+
+.st-status .btn {
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
 .st b {
-  font: 700 20px "Shippori Mincho", serif;
+  font: 700 20px "Noto Sans", system-ui, sans-serif;
 }
 
 .st .bd {

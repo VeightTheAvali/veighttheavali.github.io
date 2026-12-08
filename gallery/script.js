@@ -142,6 +142,30 @@ const sfwArt = [
     title: "me when my fav person",
     artist: "Choccky",
     artistUrl: "https://milkchoccky.github.io/commsheets/"
+  },
+  {
+    image: "../images/gallery/Vieghtas_1.jpg",
+    title: "Jolly Veight",
+    artist: "Axop",
+    artistUrl: "https://www.instagram.com/axopsergal"
+  },
+  {
+    image: "../images/gallery/blue.png",
+    title: "blue",
+    artist: "kwujick",
+    artistUrl: "https://www.instagram.com/kwujick.art/"
+  },
+  {
+    image: "../images/gallery/jollyveight.png",
+    title: "Jolly Veight",
+    artist: "glaggle",
+    artistUrl: "https://www.instagram.com/glaggle.w0rkshop/"
+  },
+  {
+    image: "../images/gallery/plonkuvart.png",
+    title: "Silly",
+    artist: "Frankie",
+    artistUrl: "https://x.com/frankieburgerr"
   }
 ];
 const nsfwArt = [
@@ -174,17 +198,23 @@ function renderGallery(entries, targetId, emptyMessage) {
     return;
   }
 
-  target.innerHTML = entries.map((art, index) => `
-    <article class="art-card">
-      <button class="art-image-link" type="button" data-gallery="${targetId}" data-gallery-index="${index}" aria-label="Open ${art.title} in full resolution">
-        <img src="${getThumbnailPath(art.image)}" alt="${art.title}" loading="lazy">
-      </button>
-      <div class="art-info">
-        <h3 class="art-title">${art.title}</h3>
-        <div class="art-artist">by <a href="${art.artistUrl}" target="_blank" rel="noreferrer">${art.artist}</a></div>
-      </div>
-    </article>
-  `).join("");
+  target.innerHTML = entries.map((art, index) => {
+    const artist = art.artistUrl
+      ? `<a href="${art.artistUrl}" target="_blank" rel="noreferrer">${art.artist}</a>`
+      : art.artist;
+
+    return `
+      <article class="art-card">
+        <button class="art-image-link" type="button" data-gallery="${targetId}" data-gallery-index="${index}" aria-label="Open ${art.title} in full resolution">
+          <img src="${getThumbnailPath(art.image)}" alt="${art.title}" loading="lazy">
+        </button>
+        <div class="art-info">
+          <h3 class="art-title">${art.title}</h3>
+          <div class="art-artist">by ${artist}</div>
+        </div>
+      </article>
+    `;
+  }).join("");
 }
 
 const imageModal = document.querySelector("#imageModal");
