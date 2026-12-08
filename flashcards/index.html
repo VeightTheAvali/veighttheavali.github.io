@@ -27,10 +27,17 @@
         <select id="packSel" aria-label="Pack"></select>
         <button class="btn" id="dir" aria-label="Switch translation direction"></button>
       </div>
-      <div class="seg" role="group" aria-label="Show on card">
+      <div class="seg" id="displayMode" role="group" aria-label="Show on card">
         <button id="m-jp">Japanese</button>
         <button id="m-both">Japanese + romaji</button>
         <button id="m-ro">Romaji</button>
+      </div>
+      <div class="type-controls" id="typeControls">
+        <label class="type-toggle"><input type="checkbox" id="typeMode"> Type Japanese answer</label>
+        <div class="seg type-script hidden" id="answerScript" role="group" aria-label="Japanese answer format">
+          <button type="button" id="answerKana">Kana</button>
+          <button type="button" id="answerRomaji">Romaji</button>
+        </div>
       </div>
       <div class="meta">
         <span id="cnt"></span>
@@ -41,6 +48,10 @@
       </div>
       <div class="bar" role="img" aria-label="Card difficulty distribution"><i id="bar"></i></div>
       <button class="card" id="card" aria-live="polite"></button>
+      <form class="type-answer hidden" id="typedAnswerForm">
+        <input id="typedAnswer" type="text" aria-label="Japanese answer" placeholder="Type the Japanese word" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+        <button class="btn primary" type="submit">Check</button>
+      </form>
       <div class="row" id="rate">
         <button class="dk" id="r4" disabled>Don't know</button>
         <button class="hd" id="r3" disabled>Hard</button>

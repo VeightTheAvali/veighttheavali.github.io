@@ -299,6 +299,56 @@ button {
   color: var(--bg);
 }
 
+.type-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.type-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--mute);
+}
+
+.type-toggle input {
+  accent-color: var(--accent);
+}
+
+.type-script {
+  margin-bottom: 0;
+}
+
+.type-script button {
+  flex: 0 0 auto;
+  padding: 7px 12px;
+}
+
+.type-answer {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.type-answer input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+}
+
+.seg.hidden,
+.type-controls.hidden,
+.type-script.hidden,
+.type-answer.hidden {
+  display: none;
+}
+
 .small {
   margin-bottom: 4px;
   color: var(--mute);

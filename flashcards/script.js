@@ -35,6 +35,7 @@ for(const c in R)[..."aiueo"].forEach((v,j)=>T[c+v]=R[c][j]);
  .forEach(([p,k])=>[["a","ゃ"],["u","ゅ"],["o","ょ"]].forEach(([v,sm])=>{if(!T[p+v])T[p+v]=k+sm}));
 const K={fa:"ファ",fi:"フィ",fe:"フェ",fo:"フォ",wi:"ウィ",we:"ウェ",she:"シェ",che:"チェ",je:"ジェ",ti:"ティ",di:"ディ",tu:"トゥ",du:"ドゥ",va:"ヴァ",vi:"ヴィ",vu:"ヴ",ve:"ヴェ",vo:"ヴォ"};
 const toKata=h=>h.replace(/[\u3041-\u3096]/g,c=>String.fromCharCode(c.charCodeAt(0)+0x60));
+const toHira=k=>k.replace(/[\u30A1-\u30F6]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60));
 // a word followed by * is written in katakana (amerika* -> アメリカ); everything else is hiragana
 const toKana=s=>(s||"").split(/(\s+)/).map(w=>w.length>1&&w.endsWith("*")?kana(w.slice(0,-1),true):kana(w,false)).join("");
 const roDisp=s=>(s||"").replace(/\*(?=\s|$)/g,"");
@@ -63,8 +64,10 @@ function load(){
     return{sel:p.sel||0,packs:p.packs.map(k=>({name:k.name,cards:k.cards.map(c=>({ro:c.ro||"",cs:c.cs||""}))}))}}}catch(e){}
   return{sel:0,packs:[{name:"Greetings",cards:mk(S)},{name:"Everyday words",cards:mk(W)}]}}
 function save(){try{localStorage.setItem("jp-packs-v3",JSON.stringify(st))}catch(e){}}
-let st=load(),cur=null,shown=false,view="study";
+let st=load(),cur=null,shown=false,view="study",typedCorrect=null;
 st.mode=st.mode||"ro";st.dir=st.dir||"jp2cs";
+st.typeMode=st.typeMode===true;st.answerScript=st.answerScript==="romaji"?"romaji":"kana";
+if(st.dir==="cs2jp")st.typeMode=false;
 const pack=()=>st.packs[st.sel];
 const sk=()=>st.dir==="cs2jp"?"s2":"s";
 const valid=c=>c.ro&&(st.dir!=="cs2jp"||c.cs);
@@ -89,12 +92,25 @@ function pick(){
   let r=Math.random()*w.reduce((a,b)=>a+b,0);
   for(let i=0;i<pool.length;i++){r-=w[i];if(r<=0)return pool[i]}
   return pool[pool.length-1]}
-function next(){cur=pick();shown=false;render()}
+function next(){
+  cur=pick();shown=false;typedCorrect=null;
+  $("typedAnswer").value="";$("typedAnswer").disabled=false;
+  render();
+  if(cur&&st.typeMode&&st.dir==="jp2cs")$("typedAnswer").focus()}
 function grade(r){
   if(!cur||!shown)return;
   const s=cur[sk()]||(cur[sk()]={d:r,n:0,k:[0,0,0,0]});
   s.d=s.n?0.7*r+0.3*s.d:r;s.n++;s.k[r-1]++;
   save();next()}
+function normalizeTyped(s,kanaInput){
+  let value=(s||"").normalize("NFKC").trim().toLowerCase().replace(/\s+/g,"");
+  return kanaInput?toHira(value):value}
+function checkTypedAnswer(){
+  if(!cur)return;
+  const kanaInput=st.answerScript==="kana";
+  const expected=kanaInput?toKana(cur.ro):roDisp(cur.ro);
+  typedCorrect=normalizeTyped($("typedAnswer").value,kanaInput)===normalizeTyped(expected,kanaInput);
+  shown=true;render();$("r4").focus()}
 
 function fillSel(el){el.innerHTML="";st.packs.forEach((p,i)=>{const o=document.createElement("option");o.value=i;o.textContent=p.name+" ("+p.cards.length+")";el.appendChild(o)});el.value=st.sel}
 const dirText=()=>st.dir==="cs2jp"?"Česky → Japanese":"Japanese → Česky";
@@ -104,6 +120,16 @@ function render(){
   fillSel($("packSel"));
   ["jp","both","ro"].forEach(m=>$("m-"+m).setAttribute("aria-pressed",st.mode===m));
   $("dir").textContent=dirText();
+  const rev=st.dir==="cs2jp",typing=st.typeMode&&!rev;
+  $("typeControls").classList.toggle("hidden",rev);
+  $("typeMode").checked=typing;
+  $("displayMode").classList.toggle("hidden",typing);
+  $("answerScript").classList.toggle("hidden",!typing);
+  $("answerKana").setAttribute("aria-pressed",st.answerScript==="kana");
+  $("answerRomaji").setAttribute("aria-pressed",st.answerScript==="romaji");
+  $("typedAnswerForm").classList.toggle("hidden",!typing||!cur);
+  $("typedAnswer").disabled=shown;
+  $("typedAnswerForm").querySelector("button").disabled=shown;
   const v=pack().cards.filter(valid),counts={dk:0,hard:0,medium:0,easy:0,new:0};
   v.forEach(c=>counts[info(c)[1]]++);
   const batch=activeBatch(v),batchCount=Math.ceil(v.length/BATCH_SIZE);
@@ -130,11 +156,12 @@ function render(){
     c.innerHTML='<div class="hint"></div>';
     c.firstChild.textContent=v.length?"All words in this pack are Easy!":"No cards for this direction yet. Add some under Edit packs.";
     rb.forEach(b=>b.disabled=true);return}
-  const rev=st.dir==="cs2jp";
   c.innerHTML='<div class="small"></div><div class="front"></div><div class="ans"><div class="small"></div><div class="main"></div></div><div class="hint"></div>';
   const top=st.mode==="both"?roDisp(cur.ro):"",main=st.mode==="ro"?roDisp(cur.ro):toKana(cur.ro),an=c.children[2];
-  an.className="ans"+(rev?" jpans":"");
-  if(rev){
+  an.className="ans"+(rev||typing?" jpans":"");
+  if(typing){
+    c.children[1].textContent=cur.cs;
+  }else if(rev){
     c.children[1].textContent=cur.cs;
     c.children[1].classList.remove("jp");
   }else{
@@ -142,13 +169,26 @@ function render(){
     c.children[1].textContent=main;
     c.children[1].classList.add("jp");
   }
-  if(shown){an.children[0].textContent=rev?top:"";an.children[1].textContent=rev?main:(cur.cs||"(empty)")}
-  else c.children[3].textContent="Tap to show the answer";
+  if(shown&&typing){
+    an.children[0].textContent=typedCorrect?"Correct":"Not quite";
+    an.children[1].textContent=st.answerScript==="kana"?toKana(cur.ro):roDisp(cur.ro);
+  }else if(shown){an.children[0].textContent=rev?top:"";an.children[1].textContent=rev?main:(cur.cs||"(empty)")}
+  else c.children[3].textContent=typing?"Type the Japanese answer below":"Tap to show the answer";
   rb.forEach(b=>b.disabled=!shown)}
-$("card").onclick=()=>{if(!cur){next();return}shown=!shown;render()};
+$("card").onclick=()=>{if(!cur){next();return}if(st.typeMode&&st.dir==="jp2cs")return;shown=!shown;render()};
+$("typedAnswerForm").onsubmit=e=>{e.preventDefault();checkTypedAnswer()};
+$("typeMode").onchange=e=>{
+  st.typeMode=e.target.checked;shown=false;typedCorrect=null;$("typedAnswer").value="";save();render();
+  if(st.typeMode)$("typedAnswer").focus()};
+$("answerKana").onclick=()=>setAnswerScript("kana");
+$("answerRomaji").onclick=()=>setAnswerScript("romaji");
+function setAnswerScript(script){
+  if(st.answerScript===script)return;
+  st.answerScript=script;shown=false;typedCorrect=null;$("typedAnswer").value="";save();render();
+  if(st.typeMode)$("typedAnswer").focus()}
 [1,2,3,4].forEach(n=>$("r"+n).onclick=()=>grade(n));
 [["jp","m-jp"],["both","m-both"],["ro","m-ro"]].forEach(([m,id])=>$(id).onclick=()=>{st.mode=m;save();render()});
-function flipDir(){st.dir=st.dir==="cs2jp"?"jp2cs":"cs2jp";save();if(view==="stats")renderStats();else next()}
+function flipDir(){st.dir=st.dir==="cs2jp"?"jp2cs":"cs2jp";if(st.dir==="cs2jp")st.typeMode=false;save();if(view==="stats")renderStats();else next()}
 $("dir").onclick=flipDir;$("statDir").onclick=flipDir;
 $("packSel").onchange=e=>{st.sel=+e.target.value;save();next()};
 document.addEventListener("keydown",e=>{
