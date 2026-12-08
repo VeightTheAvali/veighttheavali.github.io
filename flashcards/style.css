@@ -204,6 +204,15 @@ button {
   font-size: 14px;
 }
 
+.row button kbd {
+  margin-right: 4px;
+  padding: 1px 3px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  font: 500 10px/1.2 ui-monospace, Menlo, Consolas, monospace;
+  vertical-align: 1px;
+}
+
 .row button:disabled {
   opacity: 0.4;
   cursor: default;

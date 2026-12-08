@@ -173,7 +173,7 @@ function render(){
     an.children[0].textContent=typedCorrect?"Correct":"Not quite";
     an.children[1].textContent=st.answerScript==="kana"?toKana(cur.ro):roDisp(cur.ro);
   }else if(shown){an.children[0].textContent=rev?top:"";an.children[1].textContent=rev?main:(cur.cs||"(empty)")}
-  else c.children[3].textContent=typing?"Type the Japanese answer below":"Tap to show the answer";
+  else c.children[3].textContent=typing?"Type the Japanese answer below":"Tap or press Space to show the answer";
   rb.forEach(b=>b.disabled=!shown&&!(typing&&b.id==="r4"))}
 $("card").onclick=()=>{if(!cur){next();return}if(st.typeMode&&st.dir==="cs2jp")return;shown=!shown;render()};
 $("typedAnswerForm").onsubmit=e=>{e.preventDefault();checkTypedAnswer()};
@@ -193,8 +193,13 @@ $("dir").onclick=flipDir;$("statDir").onclick=flipDir;
 $("packSel").onchange=e=>{st.sel=+e.target.value;save();next()};
 document.addEventListener("keydown",e=>{
   if(view!=="study"||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
-  if(e.key===" "){e.preventDefault();$("card").click()}
-  else if("1234".includes(e.key)&&e.key)grade(5-+e.key)});   // 1 Don't know, 2 Hard, 3 Medium, 4 Easy
+  if(e.code==="Space"){
+    if(st.typeMode&&st.dir==="cs2jp")return;
+    e.preventDefault();$("card").click()
+  }else if(e.key==="1")grade(4);
+  else if(e.key==="2")grade(3);
+  else if(e.key==="3")grade(2);
+  else if(e.key==="4")grade(1)});
 
 /* statistics view */
 function renderStats(){
