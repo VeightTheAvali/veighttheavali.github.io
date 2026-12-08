@@ -110,6 +110,22 @@ button {
   font-size: 14px;
 }
 
+.batch-progress {
+  height: 4px;
+  margin-bottom: 8px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--line);
+}
+
+.batch-progress i {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--good);
+  transition: width 0.3s;
+}
+
 .bar {
   height: 5px;
   margin-bottom: 16px;

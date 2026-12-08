@@ -107,9 +107,15 @@ function render(){
   const v=pack().cards.filter(valid),counts={dk:0,hard:0,medium:0,easy:0,new:0};
   v.forEach(c=>counts[info(c)[1]]++);
   const batch=activeBatch(v),batchCount=Math.ceil(v.length/BATCH_SIZE);
+  const batchSize=v.length?Math.min(BATCH_SIZE,v.length-batch.start):0,batchEasy=batchSize-batch.cards.length;
   const seen=v.length-counts.new,easy=counts.easy;
   $("cnt").textContent=seen+" of "+v.length+" seen · "+easy+" easy · batch "+(v.length?batch.start/BATCH_SIZE+1:0)+"/"+batchCount;
-  $("pct").textContent=v.length?Math.round(easy/v.length*100)+"% easy":"";
+  $("pct").textContent=batchEasy+"/"+batchSize+" easy";
+  const batchProgress=$("batchProgress"),batchProgressBar=$("batchProgressBar");
+  batchProgressBar.style.width=(batchSize?batchEasy/batchSize*100:0)+"%";
+  batchProgress.setAttribute("aria-valuemax",String(batchSize||1));
+  batchProgress.setAttribute("aria-valuenow",String(batchEasy));
+  batchProgress.setAttribute("aria-valuetext",batchSize?batchEasy+" of "+batchSize+" cards in the current batch rated Easy":"No cards in the current batch");
   const bar=$("bar"),distribution=[["dk","Don't know"],["hard","Hard"],["medium","Medium"],["easy","Easy"],["new","New"]];
   bar.innerHTML="";
   distribution.forEach(([key,label])=>{
