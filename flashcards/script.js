@@ -307,12 +307,420 @@ $("pick").onclick=()=>$("file").click();
 $("file").onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();
   r.onload=()=>{$("io").value=r.result;importText(r.result,f.name.replace(/\.[^.]*$/,""))};r.readAsText(f);e.target.value=""};
 
+/* script trainer */
+const TRAINER_BASE=[
+  ["あ","a"],["い","i"],["う","u"],["え","e"],["お","o"],
+  ["か","ka"],["き","ki"],["く","ku"],["け","ke"],["こ","ko"],
+  ["さ","sa"],["し","shi"],["す","su"],["せ","se"],["そ","so"],
+  ["た","ta"],["ち","chi"],["つ","tsu"],["て","te"],["と","to"],
+  ["な","na"],["に","ni"],["ぬ","nu"],["ね","ne"],["の","no"],
+  ["は","ha"],["ひ","hi"],["ふ","fu"],["へ","he"],["ほ","ho"],
+  ["ま","ma"],["み","mi"],["む","mu"],["め","me"],["も","mo"],
+  ["や","ya"],["ゆ","yu"],["よ","yo"],
+  ["ら","ra"],["り","ri"],["る","ru"],["れ","re"],["ろ","ro"],
+  ["わ","wa"],["を","o"],["ん","n"]
+];
+const TRAINER_VOICED=[
+  ["かきくけこ","g"],["さしすせそ","z"],["たちつてと","d"],
+  ["はひふへほ","b"],["はひふへほ","p"]
+];
+const TRAINER_COMBOS=[
+  ["きゃ","kya"],["きゅ","kyu"],["きょ","kyo"],
+  ["しゃ","sha"],["しゅ","shu"],["しょ","sho"],
+  ["ちゃ","cha"],["ちゅ","chu"],["ちょ","cho"],
+  ["にゃ","nya"],["にゅ","nyu"],["にょ","nyo"],
+  ["ひゃ","hya"],["ひゅ","hyu"],["ひょ","hyo"],
+  ["みゃ","mya"],["みゅ","myu"],["みょ","myo"],
+  ["りゃ","rya"],["りゅ","ryu"],["りょ","ryo"],
+  ["ぎゃ","gya"],["ぎゅ","gyu"],["ぎょ","gyo"],
+  ["じゃ","ja"],["じゅ","ju"],["じょ","jo"],
+  ["びゃ","bya"],["びゅ","byu"],["びょ","byo"],
+  ["ぴゃ","pya"],["ぴゅ","pyu"],["ぴょ","pyo"]
+];
+const TRAINER_BASIC_ROWS=[
+  ["Vowels","あいうえお"],["K","かきくけこ"],["S","さしすせそ"],
+  ["T","たちつてと"],["N","なにぬねの"],["H","はひふへほ"],
+  ["M","まみむめも"],["Y","やゆよ"],["R","らりるれろ"],
+  ["W","わを"],["N (final)","ん"]
+];
+const TRAINER_ROMAJI_VARIANTS={
+  "し":["si"],"ち":["ti"],"つ":["tu"],"ふ":["hu"],"じ":["zi","dji"],
+  "ぢ":["di","dji"],"づ":["du","dzu"],"を":["wo"],
+  "しゃ":["sya"],"しゅ":["syu"],"しょ":["syo"],
+  "ちゃ":["tya"],"ちゅ":["tyu"],"ちょ":["tyo"],
+  "じゃ":["jya","zya","dja"],"じゅ":["jyu","zyu","dju"],"じょ":["jyo","zyo","djo"],
+  "ちぇ":["tye"],"じぇ":["jye","zye","dje"]
+};
+function czechizeReading(s){
+  return s.replace(/shi/g,"ši").replace(/chi/g,"či").replace(/tsu/g,"cu")
+    .replace(/sha/g,"ša").replace(/shu/g,"šu").replace(/sho/g,"šo")
+    .replace(/cha/g,"ča").replace(/chu/g,"ču").replace(/cho/g,"čo")
+    .replace(/che/g,"če").replace(/je/g,"dže")
+    .replace(/ji/g,"dži").replace(/ja/g,"dža").replace(/ju/g,"džu").replace(/jo/g,"džo");
+}
+function trainerKanaCard(q,reading,hint="",chart=null){
+  const czech=czechizeReading(reading);
+  const aliases=[reading,czech,...(TRAINER_ROMAJI_VARIANTS[toHira(q)]||[])];
+  if(q==="を"||q==="ヲ")aliases.push("wo");
+  return{q,a:czech,hint,aliases,chart};
+}
+function makeKanaTrainer(script){
+  const convert=script==="katakana"?toKata:s=>s;
+  const cards=TRAINER_BASE.map(([q,a])=>{
+    const row=TRAINER_BASIC_ROWS.find(([,chars])=>chars.includes(q));
+    const column=a==="n"?2:"aiueo".indexOf(a.slice(-1));
+    return trainerKanaCard(convert(q),a,"Basic kana",{group:"Basic kana",row:row[0],column});
+  });
+  TRAINER_VOICED.forEach(([row,initial])=>{
+    [...row].forEach((base,i)=>{
+      let sound=initial+["a","i","u","e","o"][i];
+      if(initial==="z"&&i===1)sound="ji";
+      if(initial==="d"&&i===1)sound="ji";
+      if(initial==="d"&&i===2)sound="zu";
+      let voiced=String.fromCharCode(base.charCodeAt(0)+(initial==="p"?2:1));
+      const card=trainerKanaCard(convert(voiced),sound,"Dakuten / handakuten",{
+        group:"Dakuten and handakuten",row:initial.toUpperCase(),column:i
+      });
+      if(initial==="d"&&i===1)card.aliases.push("dji");
+      if(initial==="d"&&i===2)card.aliases.push("dzu","du");
+      cards.push(card);
+    });
+  });
+  TRAINER_COMBOS.forEach(([q,a])=>cards.push(trainerKanaCard(convert(q),a,"Small ゃ / ゅ / ょ combination",{
+    group:"Small-kana combinations",row:a.slice(0,-1).toUpperCase(),column:["a","u","o"].indexOf(a.slice(-1))
+  })));
+  if(script==="hiragana"){
+    const extras=[
+      {q:"は",a:"wa",hint:"Particle (topic marker)",aliases:["wa"]},
+      {q:"へ",a:"e",hint:"Particle (direction)",aliases:["e"]},
+      {q:"を",a:"o",hint:"Particle (object marker)",aliases:["o","wo"]},
+      {q:"おはよう",a:"ohajó",hint:"Good morning · long vowel",aliases:["ohajou","ohayou","ohajó"]},
+      {q:"どようび",a:"dojóbi",hint:"Saturday · long vowel",aliases:["doyoubi","dojóbi"]},
+      {q:"がっこう",a:"gakkó",hint:"School · small っ doubles the next consonant",aliases:["gakkou","gakkó"]},
+      {q:"いらっしゃいませ",a:"iraššaimase",hint:"Welcome · small っ doubles the next consonant",aliases:["irasshaimase","iraššaimase"]}
+    ];
+    extras.forEach((card,index)=>{
+      const group=index<3?"Particles":"Words and sound rules";
+      card.chart={group,row:Math.floor((index<3?index:index-3)/4),column:(index<3?index:index-3)%4};
+    });
+    cards.push(...extras);
+  }else{
+    const foreign=[
+      ["ティ","ti"],["フィ","fi"],["チェ","che"],["ジェ","je"],["ウィ","wi"],["ウェ","we"],
+      ["ヴァ","va"],["ヴィ","vi"],["ヴ","vu"],["ヴェ","ve"],["ヴォ","vo"]
+    ].map(([q,a],index)=>trainerKanaCard(q,a,"Foreign-sound combination",{
+      group:"Foreign-sound combinations",row:Math.floor(index/4),column:index%4
+    }));
+    cards.push(...foreign,
+      {q:"ジュース",a:"džúsu",hint:"Juice · long vowel mark ー",aliases:["juusu","jūsu","džūsu","džúsu"]},
+      {q:"スポーツ",a:"supócu",hint:"Sports · long vowel mark ー",aliases:["supootsu","supōtsu","supócu"]}
+    );
+    cards.slice(-2).forEach((card,index)=>{
+      card.chart={group:"Long vowels",row:0,column:index};
+    });
+  }
+  return cards;
+}
+const TRAINER_KANJI_GROUP_COUNTS={};
+const TRAINER_KANJI=[
+  ["一","ichi","1",["ichi"]],["二","ni","2",["ni"]],["三","san","3",["san"]],
+  ["四","ši","4",["shi","yon"]],["五","go","5",["go"]],["六","roku","6",["roku"]],
+  ["七","šič","7",["shichi","nana"]],["八","hači","8",["hachi"]],["九","kjú","9",["kyuu","kyū","ku"]],
+  ["十","džú","10",["juu","jū","ju"]],
+  ["一人","hitori","1 person",["hitori"]],["二人","futari","2 people",["futari"]],
+  ["三人","sannin","3 people",["sannin"]],["四人","jonin","4 people",["yonin","jonin"]],
+  ["五人","gonin","5 people",["gonin"]],["六人","rokunin","6 people",["rokunin"]],
+  ["七人","šičinin","7 people",["shichinin"]],["八人","hačinin","8 people",["hachinin"]],
+  ["九人","kjúnin","9 people",["kyuunin","kyūnin"]],["十人","džúinin","10 people",["juunin","jūnin"]],
+  ["一日","cuitachi","1st day of the month",["tsuitachi"]],
+  ["二日","fucuka","2nd day of the month",["futsuka"]],
+  ["三日","mikka","3rd day of the month",["mikka"]],
+  ["四日","jokka","4th day of the month",["yokka"]],
+  ["五日","icuka","5th day of the month",["itsuka"]],
+  ["六日","muika","6th day of the month",["muika"]],
+  ["七日","nanoka","7th day of the month",["nanoka"]],
+  ["八日","jóka","8th day of the month",["youka","yōka"]],
+  ["九日","kokonoka","9th day of the month",["kokonoka"]],
+  ["十日","tóka","10th day of the month",["tooka","tōka"]],
+  ["二十日","hacuka","20th day of the month",["hatsuka"]],
+  ["二十六日","nidžúrokuniči","26th day of the month",["nijuu rokuni nichi","nijūrokunichi"]]
+].map(([q,a,hint,aliases])=>{
+  const group=q.endsWith("人")?"People":q.endsWith("日")?"Days of the month":"Numbers";
+  const index=TRAINER_KANJI_GROUP_COUNTS[group]||0;
+  TRAINER_KANJI_GROUP_COUNTS[group]=index+1;
+  return{q,a,hint,aliases,chart:{group,row:Math.floor(index/5),column:index%5}};
+});
+let trainerMode="choice",trainerCurrent=null,trainerAnswered=false;
+const TRAINER_PROGRESS_KEY="jp-script-trainer-known-v1";
+const TRAINER_PRACTICE_KEY="jp-script-trainer-practice-v1";
+function loadTrainerKnown(){
+  let saved={};
+  try{saved=JSON.parse(localStorage.getItem(TRAINER_PROGRESS_KEY)||"{}")}catch(e){}
+  return{
+    hiragana:new Set(saved&&Array.isArray(saved.hiragana)?saved.hiragana:[]),
+    katakana:new Set(saved&&Array.isArray(saved.katakana)?saved.katakana:[]),
+    kanji:new Set(saved&&Array.isArray(saved.kanji)?saved.kanji:[])
+  };
+}
+const trainerKnown=loadTrainerKnown();
+function loadTrainerExcluded(){
+  let saved={};
+  try{saved=JSON.parse(localStorage.getItem(TRAINER_PRACTICE_KEY)||"{}")}catch(e){}
+  return{
+    hiragana:new Set(saved&&Array.isArray(saved.hiragana)?saved.hiragana:[]),
+    katakana:new Set(saved&&Array.isArray(saved.katakana)?saved.katakana:[]),
+    kanji:new Set(saved&&Array.isArray(saved.kanji)?saved.kanji:[])
+  };
+}
+const trainerExcluded=loadTrainerExcluded();
+function trainerCardKey(set,card){return set+"|"+card.q+"|"+(card.hint||"")}
+function saveTrainerKnown(){
+  try{
+    localStorage.setItem(TRAINER_PROGRESS_KEY,JSON.stringify({
+      hiragana:[...trainerKnown.hiragana],katakana:[...trainerKnown.katakana],kanji:[...trainerKnown.kanji]
+    }));
+  }catch(e){}
+}
+function saveTrainerExcluded(){
+  try{
+    localStorage.setItem(TRAINER_PRACTICE_KEY,JSON.stringify({
+      hiragana:[...trainerExcluded.hiragana],katakana:[...trainerExcluded.katakana],kanji:[...trainerExcluded.kanji]
+    }));
+  }catch(e){}
+}
+function trainerIsEnabled(set,card){return!trainerExcluded[set].has(trainerCardKey(set,card))}
+function trainerSetCards(){
+  const set=$("trainerSet").value;
+  return set==="kanji"?TRAINER_KANJI:makeKanaTrainer(set);
+}
+function updateTrainerCount(cards){
+  const set=$("trainerSet").value;
+  const enabled=cards.filter(card=>trainerIsEnabled(set,card));
+  const learned=enabled.filter(card=>trainerKnown[set].has(trainerCardKey(set,card))).length;
+  $("trainerCount").textContent=(enabled.length-learned)+" to learn · "+learned+" known · "+
+    (cards.length-enabled.length)+" excluded · "+
+    (trainerMode==="choice"?"choose the reading":"type the reading");
+  $("trainerReset").disabled=trainerKnown[set].size===0;
+}
+function trainerChartCell(card,set){
+  const td=document.createElement("td");
+  if(!card)return td;
+  const key=trainerCardKey(set,card),learned=trainerKnown[set].has(key),enabled=trainerIsEnabled(set,card);
+  const cell=document.createElement("div"),glyph=document.createElement("span");
+  const reading=document.createElement("span"),toggle=document.createElement("input");
+  cell.className="chart-cell"+(learned?" learned":"")+(enabled?"":" excluded");
+  glyph.className="chart-glyph";glyph.textContent=card.q;
+  reading.className="chart-reading";reading.textContent=card.a;
+  toggle.className="chart-toggle";toggle.type="checkbox";toggle.checked=enabled;
+  toggle.setAttribute("aria-label","Include "+card.q+" in practice");
+  toggle.onchange=()=>{
+    if(toggle.checked)trainerExcluded[set].delete(key);
+    else trainerExcluded[set].add(key);
+    saveTrainerExcluded();
+    const currentKey=trainerCurrent&&trainerCardKey(set,trainerCurrent);
+    renderTrainerTable();
+    if(!toggle.checked&&currentKey===key||!trainerCurrent)nextTrainerQuestion();
+    else updateTrainerCount(trainerSetCards());
+  };
+  cell.append(glyph,reading,toggle);
+  td.appendChild(cell);
+  return td;
+}
+function addTrainerChartSection(container,set,title,columns,rows,withRowLabels){
+  if(!rows.length)return;
+  const section=document.createElement("section"),heading=document.createElement("h3");
+  const scroll=document.createElement("div"),table=document.createElement("table");
+  const thead=document.createElement("thead"),headRow=document.createElement("tr"),body=document.createElement("tbody");
+  section.className="trainer-chart-group";
+  heading.textContent=title;
+  scroll.className="trainer-chart-scroll";
+  table.className="trainer-chart"+(withRowLabels?" row-headed":"");
+  if(withRowLabels||columns.some(Boolean)){
+    if(withRowLabels){
+      const corner=document.createElement("th");
+      corner.scope="col";headRow.appendChild(corner);
+    }
+    columns.forEach(label=>{
+      const th=document.createElement("th");th.scope="col";th.textContent=label;headRow.appendChild(th);
+    });
+    thead.appendChild(headRow);
+  }
+  rows.forEach(({label,cards})=>{
+    const row=document.createElement("tr");
+    if(withRowLabels){
+      const th=document.createElement("th");th.scope="row";th.textContent=label;row.appendChild(th);
+    }
+    cards.forEach(card=>row.appendChild(trainerChartCell(card,set)));
+    body.appendChild(row);
+  });
+  if(thead.firstChild)table.appendChild(thead);
+  table.appendChild(body);scroll.appendChild(table);section.append(heading,scroll);container.appendChild(section);
+}
+function trainerFlatRows(cards,width){
+  const rows=[];
+  for(let i=0;i<cards.length;i+=width){
+    rows.push({label:"",cards:cards.slice(i,i+width)});
+  }
+  if(rows.length&&rows[rows.length-1].cards.length<width){
+    rows[rows.length-1].cards.push(...Array(width-rows[rows.length-1].cards.length).fill(null));
+  }
+  return rows;
+}
+function renderTrainerTable(){
+  const set=$("trainerSet").value,cards=trainerSetCards(),chart=$("trainerChart");
+  const enabled=cards.filter(card=>trainerIsEnabled(set,card));
+  const learned=cards.filter(card=>trainerKnown[set].has(trainerCardKey(set,card))).length;
+  chart.innerHTML="";
+  $("trainerListTitle").textContent=$("trainerSet").selectedOptions[0].text+" chart · "+
+    learned+" learned · "+enabled.length+" active";
+  if(set==="kanji"){
+    ["Numbers","People","Days of the month"].forEach(group=>{
+      const members=cards.filter(card=>card.chart.group===group);
+      addTrainerChartSection(chart,set,group,["","","","",""],trainerFlatRows(members,5),false);
+    });
+    return;
+  }
+  const basicRows=TRAINER_BASIC_ROWS.map(([label])=>({
+    label,
+    cards:Array.from({length:5},(_,column)=>cards.find(card=>
+      card.chart.group==="Basic kana"&&card.chart.row===label&&card.chart.column===column)||null)
+  }));
+  addTrainerChartSection(chart,set,"Basic gojūon chart",["a","i","u","e","o"],basicRows,true);
+  const voicedRows=["G","Z","D","B","P"].map(label=>({
+    label,cards:Array.from({length:5},(_,column)=>cards.find(card=>
+      card.chart.group==="Dakuten and handakuten"&&card.chart.row===label&&card.chart.column===column)||null)
+  }));
+  addTrainerChartSection(chart,set,"Dakuten and handakuten",["a","i","u","e","o"],voicedRows,true);
+  const comboRows=["KY","SH","CH","NY","HY","MY","RY","GY","J","BY","PY"].map(label=>({
+    label,cards:Array.from({length:3},(_,column)=>cards.find(card=>
+      card.chart.group==="Small-kana combinations"&&card.chart.row===label&&card.chart.column===column)||null)
+  }));
+  addTrainerChartSection(chart,set,"Small-kana combinations",["a","u","o"],comboRows,true);
+  const extraGroups=set==="hiragana"
+    ?["Particles","Words and sound rules"]
+    :["Foreign-sound combinations","Long vowels"];
+  extraGroups.forEach(group=>{
+    const members=cards.filter(card=>card.chart.group===group);
+    addTrainerChartSection(chart,set,group,["","","",""],trainerFlatRows(members,4),false);
+  });
+}
+function trainerFeedback(correct){
+  trainerAnswered=true;
+  $("trainerFeedback").className="trainer-feedback "+(correct?"correct":"incorrect");
+  const set=$("trainerSet").value,hint=set==="kanji"?"":trainerCurrent.hint;
+  $("trainerFeedback").textContent=(correct?"Correct! ":"Not quite. ")+trainerCurrent.a+
+    (hint?" · "+hint:"");
+  if(correct){
+    trainerKnown[set].add(trainerCardKey(set,trainerCurrent));
+    saveTrainerKnown();
+    updateTrainerCount(trainerSetCards());
+    renderTrainerTable();
+  }
+  $("trainerNext").classList.remove("hidden");
+  $("trainerChoices").querySelectorAll("button").forEach(button=>button.disabled=true);
+  $("trainerAnswer").disabled=true;
+  $("trainerAnswerForm").querySelector("button").disabled=true;
+}
+function nextTrainerQuestion(){
+  const set=$("trainerSet").value,cards=trainerSetCards();
+  const enabled=cards.filter(card=>trainerIsEnabled(set,card));
+  const available=enabled.filter(card=>!trainerKnown[set].has(trainerCardKey(set,card)));
+  const previous=trainerCurrent&&trainerCardKey(set,trainerCurrent);
+  const pool=available.filter(card=>trainerCardKey(set,card)!==previous);
+  const choicesPool=pool.length?pool:available;
+  trainerCurrent=choicesPool.length?choicesPool[Math.floor(Math.random()*choicesPool.length)]:null;
+  trainerAnswered=false;
+  $("trainerChoices").innerHTML="";
+  $("trainerFeedback").className="trainer-feedback";
+  $("trainerNext").classList.add("hidden");
+  if(!trainerCurrent){
+    const allLearned=enabled.length>0;
+    $("trainerPrompt").textContent=allLearned?"All learned!":"No prompts selected";
+    $("trainerHint").textContent=allLearned?"You know every enabled prompt in this set.":"Enable prompts in the practice list below.";
+    $("trainerFeedback").textContent="";
+    $("trainerCount").textContent=allLearned?enabled.length+" active prompts · all known":
+      "0 active prompts · "+(cards.length-enabled.length)+" excluded";
+    $("trainerReset").disabled=trainerKnown[set].size===0;
+    $("trainerAnswerForm").classList.add("hidden");
+    $("trainerChoices").classList.add("hidden");
+    return;
+  }
+  $("trainerPrompt").textContent=trainerCurrent.q;
+  $("trainerHint").textContent=set==="kanji"?"":trainerCurrent.hint;
+  updateTrainerCount(cards);
+  $("trainerFeedback").textContent="";
+  $("trainerAnswer").value="";
+  $("trainerAnswer").disabled=false;
+  $("trainerAnswerForm").querySelector("button").disabled=false;
+  $("trainerAnswerForm").classList.toggle("hidden",trainerMode!=="typing");
+  $("trainerChoices").classList.toggle("hidden",trainerMode!=="choice");
+  const choices=$("trainerChoices");
+  if(trainerMode==="choice"){
+    const options=[trainerCurrent.a];
+    const distractors=available.filter(c=>c.a!==trainerCurrent.a);
+    while(options.length<4&&distractors.length){
+      const index=Math.floor(Math.random()*distractors.length);
+      const option=distractors.splice(index,1)[0].a;
+      if(!options.includes(option))options.push(option);
+    }
+    for(let i=options.length-1;i>0;i--){
+      const j=Math.floor(Math.random()*(i+1));[options[i],options[j]]=[options[j],options[i]];
+    }
+    $("trainerChoice").textContent="Choose 1 of "+options.length;
+    options.forEach(option=>{
+      const button=document.createElement("button");
+      button.type="button";button.textContent=option;
+      button.onclick=()=>{
+        choices.querySelectorAll("button").forEach(item=>{
+          if(item.textContent===trainerCurrent.a)item.classList.add("correct");
+          else if(item===button)item.classList.add("incorrect");
+        });
+        trainerFeedback(option===trainerCurrent.a);
+      };
+      choices.appendChild(button);
+    });
+  }else{
+    $("trainerChoice").textContent="Choose 1 of 4";
+    $("trainerAnswer").focus();
+  }
+}
+$("trainerSet").onchange=nextTrainerQuestion;
+$("trainerSet").addEventListener("change",renderTrainerTable);
+$("trainerChoice").onclick=()=>{
+  if(trainerMode==="choice")return;
+  trainerMode="choice";$("trainerChoice").setAttribute("aria-pressed","true");
+  $("trainerTyping").setAttribute("aria-pressed","false");nextTrainerQuestion();
+};
+$("trainerTyping").onclick=()=>{
+  if(trainerMode==="typing")return;
+  trainerMode="typing";$("trainerChoice").setAttribute("aria-pressed","false");
+  $("trainerTyping").setAttribute("aria-pressed","true");nextTrainerQuestion();
+};
+$("trainerReset").onclick=()=>{
+  const set=$("trainerSet").value;
+  if(!trainerKnown[set].size)return;
+  if(!confirm("Reset learned "+$("trainerSet").selectedOptions[0].text+" prompts?"))return;
+  trainerKnown[set].clear();saveTrainerKnown();trainerCurrent=null;nextTrainerQuestion();renderTrainerTable();
+};
+$("trainerAnswerForm").onsubmit=e=>{
+  e.preventDefault();
+  if(!trainerCurrent||trainerAnswered)return;
+  const accepted=[trainerCurrent.a,...trainerCurrent.aliases].map(value=>value.normalize("NFKC").trim().toLowerCase());
+  const answer=$("trainerAnswer").value.normalize("NFKC").trim().toLowerCase();
+  const correct=accepted.includes(answer);
+  trainerFeedback(correct);
+  if(correct)nextTrainerQuestion();
+};
+$("trainerNext").onclick=nextTrainerQuestion;
+
 /* navigation */
 function show(v){
-  view=v;["study","edit","stats"].forEach(x=>$(x).classList.toggle("hidden",x!==v));
+  view=v;["study","edit","stats","trainer"].forEach(x=>$(x).classList.toggle("hidden",x!==v));
+  $("bTrainer").textContent=v==="trainer"?"Back to study":"Script trainer";
   $("bStats").textContent=v==="stats"?"Back to study":"Statistics";
   $("bEdit").textContent=v==="edit"?"Back to study":"Edit packs";
-  if(v==="edit")renderEdit();else if(v==="stats")renderStats();else next()}
+  if(v==="edit")renderEdit();else if(v==="stats")renderStats();else if(v==="trainer"){nextTrainerQuestion();renderTrainerTable()}else next()}
+$("bTrainer").onclick=()=>show(view==="trainer"?"study":"trainer");
 $("bStats").onclick=()=>show(view==="stats"?"study":"stats");
 $("bEdit").onclick=()=>show(view==="edit"?"study":"edit");
 next();

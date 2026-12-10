@@ -17,6 +17,7 @@
         Veight<span>.</span>
       </a>
       <div class="bar2" style="margin: 0">
+        <button class="btn" id="bTrainer">Script trainer</button>
         <button class="btn" id="bStats">Statistics</button>
         <button class="btn" id="bEdit">Edit packs</button>
       </div>
@@ -58,6 +59,41 @@
         <button class="md" id="r2" disabled><kbd>3</kbd> Medium</button>
         <button class="ez" id="r1" disabled><kbd>4</kbd> Easy</button>
       </div>
+    </section>
+
+    <section id="trainer" class="hidden">
+      <div class="bar2 trainer-topbar">
+        <label class="trainer-select">Practice
+          <select id="trainerSet" aria-label="Script to practice">
+            <option value="hiragana">Hiragana</option>
+            <option value="katakana">Katakana</option>
+            <option value="kanji">Kanji</option>
+          </select>
+        </label>
+        <button class="btn" id="trainerReset" type="button" title="Review learned prompts again">Reset learned</button>
+      </div>
+      <div class="seg" id="trainerModes" role="group" aria-label="Answer mode">
+        <button type="button" id="trainerChoice" aria-pressed="true">Choose 1 of 4</button>
+        <button type="button" id="trainerTyping" aria-pressed="false">Type the reading</button>
+      </div>
+      <div class="trainer-help">Correct answers are saved as learned and won't be asked again. Reset learned to review them.</div>
+      <div class="trainer-count" id="trainerCount"></div>
+      <div class="trainer-card" aria-live="polite">
+        <div class="trainer-prompt" id="trainerPrompt"></div>
+        <div class="trainer-hint" id="trainerHint"></div>
+      </div>
+      <div class="trainer-choices" id="trainerChoices" role="group" aria-label="Reading options"></div>
+      <form class="type-answer hidden" id="trainerAnswerForm">
+        <input id="trainerAnswer" type="text" aria-label="Reading" placeholder="Type the sound" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+        <button class="btn primary" type="submit">Check</button>
+      </form>
+      <div class="trainer-feedback" id="trainerFeedback" role="status"></div>
+      <button class="btn primary trainer-next" id="trainerNext" type="button">Next</button>
+      <details class="trainer-list" id="trainerList">
+        <summary id="trainerListTitle">Character chart, learned status, and practice toggles</summary>
+        <p>Toggle Practice to include or exclude a prompt. Your choices are saved for this script.</p>
+        <div id="trainerChart"></div>
+      </details>
     </section>
 
     <section id="edit" class="hidden">

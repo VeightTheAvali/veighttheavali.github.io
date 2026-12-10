@@ -351,6 +351,212 @@ button {
   background: var(--card);
 }
 
+.trainer-select {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  color: var(--mute);
+}
+
+.trainer-select select {
+  flex: 1;
+  min-width: 140px;
+  padding: 9px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--card);
+}
+
+.trainer-help,
+.trainer-count {
+  margin-bottom: 6px;
+  color: var(--mute);
+  font-size: 14px;
+}
+
+.trainer-card {
+  min-height: 250px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 26px 18px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  text-align: center;
+}
+
+.trainer-prompt {
+  overflow-wrap: anywhere;
+  font: 700 clamp(46px, 13vw, 76px)/1.2 "Noto Sans", system-ui, sans-serif;
+}
+
+.trainer-hint {
+  margin-top: 8px;
+  color: var(--mute);
+}
+
+.trainer-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.trainer-choices button {
+  min-height: 48px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+}
+
+.trainer-choices button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.trainer-choices button.correct {
+  border-color: var(--good);
+  color: var(--good);
+}
+
+.trainer-choices button.incorrect {
+  border-color: var(--again);
+  color: var(--again);
+}
+
+.trainer-feedback {
+  min-height: 1.7em;
+  margin-top: 10px;
+  text-align: center;
+}
+
+.trainer-feedback.correct {
+  color: var(--good);
+}
+
+.trainer-feedback.incorrect {
+  color: var(--again);
+}
+
+.trainer-next {
+  display: block;
+  margin: 8px 0 0 auto;
+}
+
+.trainer-list {
+  margin-top: 28px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.trainer-list summary {
+  cursor: pointer;
+  font: 700 18px "Manrope", sans-serif;
+}
+
+.trainer-list > p {
+  margin: 4px 0 12px;
+  color: var(--mute);
+  font-size: 14px;
+}
+
+.trainer-chart-group {
+  margin-top: 20px;
+}
+
+.trainer-chart-group h3 {
+  margin: 0 0 8px;
+  font: 700 15px "Manrope", sans-serif;
+}
+
+.trainer-chart-scroll {
+  max-height: 420px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.trainer-chart {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: center;
+}
+
+.trainer-chart th,
+.trainer-chart td {
+  border-bottom: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+}
+
+.trainer-chart thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--card);
+  color: var(--mute);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.trainer-chart.row-headed th:first-child {
+  width: 64px;
+}
+
+.trainer-chart tbody th {
+  background: var(--card);
+  color: var(--mute);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.trainer-chart td {
+  padding: 3px;
+}
+
+.trainer-chart .chart-cell {
+  position: relative;
+  min-height: 70px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--card);
+}
+
+.trainer-chart .chart-glyph {
+  font: 700 25px/1.2 "Noto Sans", system-ui, sans-serif;
+}
+
+.trainer-chart .chart-reading {
+  color: var(--mute);
+  font: 12px/1.3 "DM Mono", monospace;
+}
+
+.trainer-chart .chart-cell.learned {
+  border-color: var(--good);
+  box-shadow: inset 0 0 0 1px var(--good);
+}
+
+.trainer-chart .chart-cell.excluded {
+  opacity: 0.55;
+}
+
+.trainer-chart .chart-toggle {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
 .seg.hidden,
 .type-controls.hidden,
 .type-script.hidden,
