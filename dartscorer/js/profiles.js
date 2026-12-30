@@ -398,23 +398,197 @@ function compressAvatarFile(file, maxSize = 144) {
   });
 }
 
-async function handleProfileAvatarUpload(input) {
+let __avatarCrop = null;
+
+function handleProfileAvatarUpload(input) {
   const file = input.files?.[0];
   if (!file) return;
-  try {
-    const compressed = await compressAvatarFile(file, 144);
-    window.__editProfAvatarData = compressed;
-    window.__editProfAvatarEmoji = "";
-    const prev = document.getElementById("prof-ed-avatar-preview");
-    if (prev) prev.innerHTML = renderProfileAvatarHtml({
-      name: document.getElementById("prof-ed-name")?.value || "P",
-      color: window.__editProfColor || "#71e3ed",
-      avatarDataUrl: compressed
-    }, 56);
-    toast("Photo ready — click Save Profile", "em");
-  } catch (err) {
-    toast(err.message || "Avatar upload failed", "cr");
+  input.value = "";
+  const reader = new FileReader();
+  reader.onerror = () => toast("Could not read image", "cr");
+  reader.onload = () => {
+    const img = new Image();
+    img.onerror = () => toast("Invalid image file", "cr");
+    img.onload = () => openAvatarCropperModal(img);
+    img.src = String(reader.result);
+  };
+  reader.readAsDataURL(file);
+}
+
+function openAvatarCropperModal(img) {
+  const S = 240;
+  const baseScale = S / Math.min(img.width, img.height);
+  __avatarCrop = {
+    img,
+    size: S,
+    baseScale,
+    zoom: 1,
+    offsetX: 0,
+    offsetY: 0,
+    dragging: false,
+    lastX: 0,
+    lastY: 0
+  };
+
+  document.getElementById("confirm-root").innerHTML = `
+    <div class="confirm-backdrop" onclick="if(event.target===this) closeAvatarCropper()">
+      <div class="confirm-box" style="max-width:340px;">
+        <div class="row-between mb-2">
+          <strong style="font-size:15px;">Crop Avatar</strong>
+          <button type="button" class="icon-btn" onclick="closeAvatarCropper()">${uiIcon("close", 14)}</button>
+        </div>
+        <div class="text-xs muted mb-2">Drag to reposition, pinch/scroll or slide to zoom.</div>
+        <div style="display:flex; justify-content:center; margin-bottom:10px;">
+          <canvas id="avatar-crop-cv" width="${S}" height="${S}" style="width:${S}px; height:${S}px; border-radius:12px; border:1px solid var(--border); cursor:grab; touch-action:none; background:#0b0e14;"></canvas>
+        </div>
+        <div class="row mb-2" style="gap:8px;">
+          <span class="text-xs muted">Zoom</span>
+          <input type="range" id="avatar-crop-zoom" min="1" max="3.5" step="0.02" value="1" style="flex:1; accent-color:var(--accent);" oninput="setAvatarCropZoom(this.value)">
+          <button type="button" class="btn btn-xs btn-ghost" onclick="resetAvatarCrop()">Reset</button>
+        </div>
+        <div class="grid-2">
+          <button type="button" class="btn btn-sm" onclick="closeAvatarCropper()">Cancel</button>
+          <button type="button" class="btn btn-sm btn-primary" onclick="applyAvatarCrop()">Apply Crop</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const cv = document.getElementById("avatar-crop-cv");
+  if (cv) {
+    cv.addEventListener("pointerdown", (e) => {
+      if (!__avatarCrop) return;
+      __avatarCrop.dragging = true;
+      __avatarCrop.lastX = e.clientX;
+      __avatarCrop.lastY = e.clientY;
+      cv.style.cursor = "grabbing";
+      cv.setPointerCapture?.(e.pointerId);
+    });
+    cv.addEventListener("pointermove", (e) => {
+      if (!__avatarCrop || !__avatarCrop.dragging) return;
+      __avatarCrop.offsetX += e.clientX - __avatarCrop.lastX;
+      __avatarCrop.offsetY += e.clientY - __avatarCrop.lastY;
+      __avatarCrop.lastX = e.clientX;
+      __avatarCrop.lastY = e.clientY;
+      clampAvatarCropOffsets();
+      drawAvatarCropPreview();
+    });
+    const endDrag = () => {
+      if (!__avatarCrop) return;
+      __avatarCrop.dragging = false;
+      cv.style.cursor = "grab";
+    };
+    cv.addEventListener("pointerup", endDrag);
+    cv.addEventListener("pointercancel", endDrag);
+    cv.addEventListener("wheel", (e) => {
+      if (!__avatarCrop) return;
+      e.preventDefault();
+      const next = Math.max(1, Math.min(3.5, __avatarCrop.zoom + (e.deltaY < 0 ? 0.12 : -0.12)));
+      const sl = document.getElementById("avatar-crop-zoom");
+      if (sl) sl.value = String(next);
+      setAvatarCropZoom(next);
+    }, { passive: false });
   }
+  drawAvatarCropPreview();
+}
+
+function clampAvatarCropOffsets() {
+  const c = __avatarCrop;
+  if (!c) return;
+  const scale = c.baseScale * c.zoom;
+  const drawW = c.img.width * scale;
+  const drawH = c.img.height * scale;
+  const maxX = Math.max(0, (drawW - c.size) / 2);
+  const maxY = Math.max(0, (drawH - c.size) / 2);
+  c.offsetX = Math.max(-maxX, Math.min(maxX, c.offsetX));
+  c.offsetY = Math.max(-maxY, Math.min(maxY, c.offsetY));
+}
+
+function setAvatarCropZoom(val) {
+  if (!__avatarCrop) return;
+  __avatarCrop.zoom = Math.max(1, Math.min(3.5, parseFloat(val) || 1));
+  clampAvatarCropOffsets();
+  drawAvatarCropPreview();
+}
+
+function resetAvatarCrop() {
+  if (!__avatarCrop) return;
+  __avatarCrop.zoom = 1;
+  __avatarCrop.offsetX = 0;
+  __avatarCrop.offsetY = 0;
+  const sl = document.getElementById("avatar-crop-zoom");
+  if (sl) sl.value = "1";
+  drawAvatarCropPreview();
+}
+
+function drawAvatarCropPreview() {
+  const c = __avatarCrop;
+  const cv = document.getElementById("avatar-crop-cv");
+  if (!c || !cv) return;
+  const ctx = cv.getContext("2d");
+  const S = c.size;
+  const scale = c.baseScale * c.zoom;
+  const drawW = c.img.width * scale;
+  const drawH = c.img.height * scale;
+  const dx = (S - drawW) / 2 + c.offsetX;
+  const dy = (S - drawH) / 2 + c.offsetY;
+
+  ctx.clearRect(0, 0, S, S);
+  ctx.fillStyle = "#0b0e14";
+  ctx.fillRect(0, 0, S, S);
+  ctx.drawImage(c.img, dx, dy, drawW, drawH);
+
+  // Dim outside circular crop mask
+  ctx.save();
+  ctx.fillStyle = "rgba(11, 14, 20, 0.62)";
+  ctx.beginPath();
+  ctx.rect(0, 0, S, S);
+  ctx.arc(S / 2, S / 2, S / 2 - 4, 0, Math.PI * 2, true);
+  ctx.fill();
+  ctx.strokeStyle = "#71e3ed";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(S / 2, S / 2, S / 2 - 4, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function closeAvatarCropper() {
+  __avatarCrop = null;
+  document.getElementById("confirm-root").innerHTML = "";
+}
+
+function applyAvatarCrop() {
+  const c = __avatarCrop;
+  if (!c) return;
+  const outSize = 144;
+  const ratio = outSize / c.size;
+  const scale = c.baseScale * c.zoom;
+  const drawW = c.img.width * scale * ratio;
+  const drawH = c.img.height * scale * ratio;
+  const dx = ((c.size - c.img.width * scale) / 2 + c.offsetX) * ratio;
+  const dy = ((c.size - c.img.height * scale) / 2 + c.offsetY) * ratio;
+
+  const out = document.createElement("canvas");
+  out.width = outSize;
+  out.height = outSize;
+  const ctx = out.getContext("2d");
+  ctx.drawImage(c.img, dx, dy, drawW, drawH);
+  let dataUrl = out.toDataURL("image/webp", 0.8);
+  if (!dataUrl.startsWith("data:image/webp")) {
+    dataUrl = out.toDataURL("image/jpeg", 0.8);
+  }
+
+  window.__editProfAvatarData = dataUrl;
+  window.__editProfAvatarEmoji = "";
+  const prev = document.getElementById("prof-ed-avatar-preview");
+  if (prev) prev.innerHTML = renderProfileAvatarHtml({
+    name: document.getElementById("prof-ed-name")?.value || "P",
+    color: window.__editProfColor || "#71e3ed",
+    avatarDataUrl: dataUrl
+  }, 56);
+  closeAvatarCropper();
+  toast("Cropped avatar ready — click Save Profile", "em");
 }
 
 function pickProfileAvatarEmoji(em) {
