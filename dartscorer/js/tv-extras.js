@@ -554,7 +554,7 @@ function openTVBrandingSheet() {
     <input type="file" accept="image/*" class="input mb-2" onchange="uploadTVBrandLogo(this)">
     <label class="field-label">Custom Accent Color (optional)</label>
     <div class="row mb-2" style="gap:8px;">
-      <input type="color" class="color-input-native" id="tv-br-accent" value="${/^#[0-9a-f]{6}$/i.test(b.accent || "") ? b.accent : "#2c8f58"}">
+      <input type="color" class="color-input-native" id="tv-br-accent" value="${/^#[0-9a-f]{6}$/i.test(b.accent || "") ? b.accent : "#71e3ed"}">
       <button class="btn btn-xs btn-ghost" onclick="ui.tv.branding={eventName:'',logoUrl:'',accent:''}; saveUIPrefs(); broadcastTVState(); openTVBrandingSheet();">Reset Branding</button>
     </div>
     <button class="btn btn-primary btn-block" onclick="saveTVBranding()">Apply to TV</button>

@@ -159,7 +159,7 @@ function renderPracticeTab() {
               <div class="row-between text-xs mb-2 num">
                 <span>Best: <strong style="color:var(--emerald-text);">${bestVal}${metricMeta.unit}</strong></span>
                 <span>Avg: <strong>${avgVal}${metricMeta.unit}</strong></span>
-                <span class="muted">${p.mode === "target99" ? "● Hit %" : `<span style="color:#2f9c5d;">● ${metricMeta.label}</span>`}</span>
+                <span class="muted">${p.mode === "target99" ? "● Hit %" : `<span style="color:#71e3ed;">● ${metricMeta.label}</span>`}</span>
               </div>
               <canvas id="practice-progress-cv" class="chart-canvas"></canvas>
             ` : `
@@ -197,8 +197,8 @@ function renderPracticeTab() {
     requestAnimationFrame(() => {
       const opts = p.mode === "target99" ? { minY: 0, maxY: 100, suffix: "%" } : { suffix: metricMeta.unit === "%" ? "%" : "" };
       const series = p.mode === "target99"
-        ? [{ label: "Hit %", color: "#2f9c5d", values: hitPctVals }]
-        : [{ label: metricMeta.label, color: "#2f9c5d", values: metricVals }];
+        ? [{ label: "Hit %", color: "#71e3ed", values: hitPctVals }]
+        : [{ label: metricMeta.label, color: "#71e3ed", values: metricVals }];
       drawLineChartCanvas("practice-progress-cv", series, opts);
     });
   }

@@ -14,11 +14,10 @@ function switchTab(tab) {
 function renderDefaultHeader() {
   document.getElementById("shell-header").innerHTML = `
     <div class="hdr-row">
-      <div class="brand">
-        <div class="brand-badge">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1"/></svg>
-        </div>
-        <span>OchePro</span>
+      <div class="brand-group">
+        <a class="home-link" href="../index.html" aria-label="Back to Veight main page">Veight<span>.</span></a>
+        <span class="brand-sep" aria-hidden="true">/</span>
+        <span class="brand-sub">Darts</span>
       </div>
       <div class="row" style="gap:6px;">
         ${ui.installPrompt ? `<button class="btn btn-xs btn-primary" onclick="triggerAppInstall()">${uiIcon("download", 13)} Install</button>` : ""}

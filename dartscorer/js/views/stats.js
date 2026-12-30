@@ -15,8 +15,8 @@ function drawLineChartCanvas(canvasId, series, opts = {}) {
 
   const allVals = series.flatMap(s => s.values);
   if (!allVals.length) {
-    ctx.fillStyle = "#6c7076";
-    ctx.font = "600 12px Barlow, sans-serif";
+    ctx.fillStyle = "#687181";
+    ctx.font = "500 12px 'DM Sans', sans-serif";
     ctx.textAlign = "center";
     ctx.fillText("Play a match to see trends", W / 2, H / 2);
     return;
@@ -29,10 +29,10 @@ function drawLineChartCanvas(canvasId, series, opts = {}) {
   const maxV = opts.maxY !== undefined ? opts.maxY : Math.max(minV + 10, Math.ceil(Math.max(...allVals) * 1.12));
 
   // Grid lines
-  ctx.strokeStyle = "rgba(148,163,184,0.12)";
+  ctx.strokeStyle = "rgba(37, 43, 55, 0.85)";
   ctx.lineWidth = 1;
-  ctx.fillStyle = "#64748b";
-  ctx.font = "700 10px Inter, sans-serif";
+  ctx.fillStyle = "#687181";
+  ctx.font = "500 10px 'DM Mono', monospace";
   ctx.textAlign = "right";
   ctx.textBaseline = "middle";
   for (let i = 0; i <= 4; i++) {
@@ -71,7 +71,7 @@ function drawLineChartCanvas(canvasId, series, opts = {}) {
       ctx.arc(x, y, 3.2, 0, Math.PI * 2);
       ctx.fillStyle = s.color;
       ctx.fill();
-      ctx.strokeStyle = "#080d18";
+      ctx.strokeStyle = "#0b0e14";
       ctx.lineWidth = 1.2;
       ctx.stroke();
     });
@@ -79,7 +79,7 @@ function drawLineChartCanvas(canvasId, series, opts = {}) {
 
   // X labels
   const nPts = series[0].values.length;
-  ctx.fillStyle = "#64748b";
+  ctx.fillStyle = "#687181";
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   if (nPts > 0) {
@@ -94,34 +94,34 @@ function generateMatchCardCanvas(m) {
   cv.width = W; cv.height = H;
   const ctx = cv.getContext("2d");
 
-  // Matte carbon scorecard background
-  ctx.fillStyle = "#111316";
+  // Midnight slate scorecard background
+  ctx.fillStyle = "#0b0e14";
   ctx.fillRect(0, 0, W, H);
 
-  // Top baize green accent rule
-  ctx.fillStyle = "#2c8f58";
+  // Top cyan accent rule
+  ctx.fillStyle = "#71e3ed";
   ctx.fillRect(0, 0, W, 10);
 
   // Outer hairline frame
-  ctx.strokeStyle = "rgba(255,255,255,0.12)";
+  ctx.strokeStyle = "#252b37";
   ctx.lineWidth = 2;
   ctx.strokeRect(36, 40, W - 72, H - 80);
 
   // Header
-  ctx.fillStyle = "#f2f0ea";
-  ctx.font = "800 34px 'Barlow Condensed', Barlow, sans-serif";
+  ctx.fillStyle = "#e8edf5";
+  ctx.font = "800 34px Manrope, sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText("OCHEPRO", 72, 104);
+  ctx.fillText("Veight.", 72, 104);
 
   const dateStr = new Date(m.completedAt || m.createdAt).toLocaleDateString();
   const outLbl = m.config.outMode === "straight" ? "STRAIGHT OUT" : m.config.outMode === "master" ? "MASTER OUT" : "DOUBLE OUT";
-  ctx.fillStyle = "#9ca0a6";
-  ctx.font = "600 22px Barlow, sans-serif";
+  ctx.fillStyle = "#929baa";
+  ctx.font = "500 20px 'DM Mono', monospace";
   ctx.textAlign = "right";
   ctx.fillText(`${m.config.startScore} · ${outLbl} · ${dateStr}`, W - 72, 104);
 
   // Divider
-  ctx.fillStyle = "rgba(255,255,255,0.12)";
+  ctx.fillStyle = "#252b37";
   ctx.fillRect(72, 128, W - 144, 1);
 
   const stats = computeMatchStats(m);
@@ -130,8 +130,8 @@ function generateMatchCardCanvas(m) {
 
   // Result tag
   ctx.textAlign = "center";
-  ctx.fillStyle = "#d69f3a";
-  ctx.font = "700 20px Barlow, sans-serif";
+  ctx.fillStyle = "#9c85ff";
+  ctx.font = "500 20px 'DM Mono', monospace";
   ctx.fillText("FINAL RESULT", W / 2, 182);
 
   const pA = m.players[0], pB = m.players[1] || null;
@@ -142,7 +142,7 @@ function generateMatchCardCanvas(m) {
     const scoreB = hasSets ? pB.setsWon : pB.legsWon;
 
     ctx.fillStyle = iA.color;
-    ctx.font = "800 46px 'Barlow Condensed', Barlow, sans-serif";
+    ctx.font = "800 42px Manrope, sans-serif";
     ctx.textAlign = "left";
     ctx.fillText(((iA.flag ? iA.flag + " " : "") + iA.name.slice(0, 14)).toUpperCase(), 72, 270);
 
@@ -150,13 +150,13 @@ function generateMatchCardCanvas(m) {
     ctx.textAlign = "right";
     ctx.fillText((iB.name.slice(0, 14) + (iB.flag ? " " + iB.flag : "")).toUpperCase(), W - 72, 270);
 
-    ctx.fillStyle = "#f2f0ea";
-    ctx.font = "800 144px 'Barlow Condensed', Barlow, sans-serif";
+    ctx.fillStyle = "#e8edf5";
+    ctx.font = "800 132px Manrope, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(`${scoreA} – ${scoreB}`, W / 2, 412);
 
-    ctx.fillStyle = "#9ca0a6";
-    ctx.font = "700 20px Barlow, sans-serif";
+    ctx.fillStyle = "#929baa";
+    ctx.font = "500 18px 'DM Mono', monospace";
     ctx.fillText(hasSets ? "SETS" : "LEGS", W / 2, 452);
 
     const sA = stats[pA.id], sB = stats[pB.id];
@@ -173,24 +173,24 @@ function generateMatchCardCanvas(m) {
 
     let y = 528;
     rows.forEach(([lbl, d1, d2, v1, v2]) => {
-      ctx.fillStyle = "rgba(255,255,255,0.08)";
+      ctx.fillStyle = "#252b37";
       ctx.fillRect(72, y + 36, W - 144, 1);
 
-      ctx.font = "800 34px 'Barlow Condensed', Barlow, sans-serif";
+      ctx.font = "800 32px Manrope, sans-serif";
       ctx.fillStyle = iA.color;
       ctx.textAlign = "left";
       ctx.fillText(d1, 88, y + 6);
       ctx.fillStyle = iB.color;
       ctx.textAlign = "right";
       ctx.fillText(d2, W - 88, y + 6);
-      ctx.fillStyle = "#9ca0a6";
-      ctx.font = "700 18px Barlow, sans-serif";
+      ctx.fillStyle = "#929baa";
+      ctx.font = "500 17px 'DM Mono', monospace";
       ctx.textAlign = "center";
       ctx.fillText(lbl, W / 2, y + 4);
 
       const mx = Math.max(0.01, v1, v2);
       const bw = (W - 220) / 2;
-      ctx.fillStyle = "rgba(255,255,255,0.08)";
+      ctx.fillStyle = "#161c28";
       ctx.fillRect(88, y + 20, bw - 8, 5);
       ctx.fillRect(W / 2 + 8, y + 20, bw - 8, 5);
       ctx.fillStyle = iA.color;
@@ -203,30 +203,30 @@ function generateMatchCardCanvas(m) {
     });
   } else {
     ctx.fillStyle = wInfo.color;
-    ctx.font = "800 68px 'Barlow Condensed', Barlow, sans-serif";
+    ctx.font = "800 62px Manrope, sans-serif";
     ctx.fillText(wInfo.name.toUpperCase(), W / 2, 290);
     let y = 410;
     m.players.forEach(pl => {
       const info = getPlayer(pl.id), st = stats[pl.id];
-      ctx.fillStyle = "#1b1e22";
+      ctx.fillStyle = "#111620";
       ctx.fillRect(72, y - 36, W - 144, 80);
       ctx.textAlign = "left";
       ctx.fillStyle = info.color;
-      ctx.font = "800 34px 'Barlow Condensed', Barlow, sans-serif";
+      ctx.font = "800 32px Manrope, sans-serif";
       ctx.fillText(info.name.toUpperCase(), 96, y + 12);
       ctx.textAlign = "right";
-      ctx.fillStyle = "#f2f0ea";
-      ctx.font = "700 26px Barlow, sans-serif";
+      ctx.fillStyle = "#e8edf5";
+      ctx.font = "600 24px 'DM Sans', sans-serif";
       ctx.fillText(`3DA ${st.avg3.toFixed(1)} · CO ${st.coPct.toFixed(0)}% · ${pl.legsWon}L`, W - 96, y + 12);
       y += 96;
     });
   }
 
   // Footer
-  ctx.fillStyle = "#6c7076";
-  ctx.font = "600 18px Barlow, sans-serif";
+  ctx.fillStyle = "#687181";
+  ctx.font = "500 18px 'DM Mono', monospace";
   ctx.textAlign = "center";
-  ctx.fillText("OCHEPRO", W / 2, H - 64);
+  ctx.fillText("VEIGHT · DARTS", W / 2, H - 64);
 
   return cv;
 }
@@ -241,7 +241,7 @@ function openMatchCardSheet(matchId) {
 
   openSheet(`
     <div class="sheet-title"><span>Match Card</span><button class="icon-btn" onclick="closeSheet()">${uiIcon("close", 15)}</button></div>
-    <div style="border-radius:6px;overflow:hidden;border:1px solid var(--border-strong);margin-bottom:10px;background:#0b0c0e;">
+    <div style="border-radius:8px;overflow:hidden;border:1px solid var(--border);margin-bottom:10px;background:var(--bg);">
       <img src="${dataUrl}" alt="Match Summary Card" style="width:100%;height:auto;display:block;">
     </div>
     <div class="grid-2">
@@ -456,14 +456,14 @@ function renderStatsTab() {
         <div class="card">
           <div class="card-title">
             <span>3-Dart Avg &amp; First-9 Trend</span>
-            <span class="text-xs"><span style="color:#2f9c5d;">● 3DA</span> · <span style="color:#d69f3a;">● First 9</span></span>
+            <span class="text-xs"><span style="color:#71e3ed;">● 3DA</span> · <span style="color:#e0b94d;">● First 9</span></span>
           </div>
           <canvas id="trend-avg-cv" class="chart-canvas"></canvas>
         </div>
         <div class="card">
           <div class="card-title">
             <span>Checkout % Trend</span>
-            <span class="text-xs" style="color:#7ea3c4;">● CO %</span>
+            <span class="text-xs" style="color:#9c85ff;">● CO %</span>
           </div>
           <canvas id="trend-co-cv" class="chart-canvas"></canvas>
         </div>
@@ -471,7 +471,7 @@ function renderStatsTab() {
           <div class="card tab-span-2">
             <div class="card-title">
               <span>Elo Rating Trend</span>
-              <span class="text-xs num" style="color:#d69f3a;">● Current ${getPlayerElo(f.playerId).rating} · Peak ${getPlayerElo(f.playerId).peak}</span>
+              <span class="text-xs num" style="color:#e0b94d;">● Current ${getPlayerElo(f.playerId).rating} · Peak ${getPlayerElo(f.playerId).peak}</span>
             </div>
             <canvas id="trend-elo-cv" class="chart-canvas"></canvas>
           </div>
@@ -480,15 +480,15 @@ function renderStatsTab() {
     `;
     requestAnimationFrame(() => {
       drawLineChartCanvas("trend-avg-cv", [
-        { label: "3DA", color: "#2f9c5d", values: avgVals },
-        { label: "First 9", color: "#d69f3a", values: f9Vals }
+        { label: "3DA", color: "#71e3ed", values: avgVals },
+        { label: "First 9", color: "#e0b94d", values: f9Vals }
       ]);
       drawLineChartCanvas("trend-co-cv", [
-        { label: "CO%", color: "#7ea3c4", values: coVals }
+        { label: "CO%", color: "#9c85ff", values: coVals }
       ], { minY: 0, maxY: 100, suffix: "%" });
       if (showEloTrend) {
         drawLineChartCanvas("trend-elo-cv", [
-          { label: "Elo", color: "#d69f3a", values: eloVals }
+          { label: "Elo", color: "#e0b94d", values: eloVals }
         ]);
       }
     });

@@ -1,32 +1,41 @@
 :root {
-  --bg: #0f1012;
-  --bg-elev: #15171a;
-  --surface: #1b1e22;
-  --surface-2: #23272c;
-  --surface-3: #2d3238;
-  --surface-inset: #121417;
-  --border: rgba(255, 255, 255, 0.09);
-  --border-strong: rgba(255, 255, 255, 0.16);
-  --text: #f2f0ea;
-  --text-2: #9ca0a6;
-  --text-3: #6c7076;
-  --emerald: #2c8f58;
-  --emerald-fill: #257a4b;
-  --emerald-text: #7fd4a1;
-  --emerald-bg: rgba(44, 143, 88, 0.15);
-  --emerald-bd: rgba(44, 143, 88, 0.45);
-  --amber: #d69f3a;
-  --amber-text: #e6be6c;
-  --amber-bg: rgba(214, 159, 58, 0.14);
-  --amber-bd: rgba(214, 159, 58, 0.42);
-  --crimson: #c7423a;
-  --crimson-text: #eb8c86;
-  --crimson-bg: rgba(199, 66, 58, 0.16);
-  --sky: #7ea3c4;
-  --font-ui: "Barlow", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-display: "Barlow Condensed", "Barlow", -apple-system, BlinkMacSystemFont, sans-serif;
-  --radius: 8px;
-  --radius-sm: 6px;
+  color-scheme: dark;
+  --bg: #0b0e14;
+  --bg-elev: #0e121a;
+  --surface: #111620;
+  --surface-2: #161c28;
+  --surface-3: #1d2534;
+  --surface-inset: #080b10;
+  --border: #252b37;
+  --border-strong: #323a4b;
+  --text: #e8edf5;
+  --text-2: #929baa;
+  --text-3: #687181;
+  --accent: #71e3ed;
+  --violet: #9c85ff;
+  --violet-bg: rgba(156, 133, 255, 0.13);
+  --violet-bd: rgba(156, 133, 255, 0.42);
+  --emerald: #71e3ed;
+  --emerald-fill: #71e3ed;
+  --emerald-hover: #8beaf2;
+  --emerald-text: #71e3ed;
+  --emerald-bg: rgba(113, 227, 237, 0.11);
+  --emerald-bd: rgba(113, 227, 237, 0.45);
+  --good: #6fc095;
+  --amber: #e0b94d;
+  --amber-text: #eccb6d;
+  --amber-bg: rgba(224, 185, 77, 0.13);
+  --amber-bd: rgba(224, 185, 77, 0.42);
+  --crimson: #e88a77;
+  --crimson-fill: #c85848;
+  --crimson-text: #f09e8d;
+  --crimson-bg: rgba(232, 138, 119, 0.14);
+  --sky: #9c85ff;
+  --font-ui: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Manrope", "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "DM Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --radius: 10px;
+  --radius-sm: 7px;
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
 }
@@ -42,13 +51,23 @@ html, body {
   width: 100%;
   height: 100dvh;
   overflow: hidden;
-  background: #0b0c0e;
+  background: var(--bg);
   color: var(--text);
   font-family: var(--font-ui);
   font-size: 14px;
-  line-height: 1.35;
+  line-height: 1.45;
   user-select: none;
   -webkit-user-select: none;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 input, select, textarea, button {
@@ -112,9 +131,9 @@ input, textarea {
 
 #shell-header {
   flex: 0 0 auto;
-  min-height: 48px;
-  padding: calc(6px + var(--safe-t)) 10px 6px;
-  background: var(--bg-elev);
+  min-height: 54px;
+  padding: calc(8px + var(--safe-t)) 12px 8px;
+  background: var(--bg);
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
@@ -129,6 +148,45 @@ input, textarea {
   gap: 8px;
 }
 
+.brand-group {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  min-width: 0;
+}
+
+.home-link {
+  color: var(--text);
+  font: 800 22px/1 var(--font-display);
+  letter-spacing: -1.5px;
+  flex-shrink: 0;
+  transition: opacity 160ms ease;
+}
+
+.home-link:hover {
+  opacity: 0.85;
+}
+
+.home-link span {
+  color: var(--accent);
+}
+
+.brand-sep {
+  color: var(--border-strong);
+  font: 400 12px/1 var(--font-mono);
+  flex-shrink: 0;
+}
+
+.brand-sub {
+  color: var(--violet);
+  font: 500 10px/1 var(--font-mono);
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .brand {
   display: flex;
   align-items: center;
@@ -136,16 +194,15 @@ input, textarea {
   font-family: var(--font-display);
   font-weight: 800;
   font-size: 20px;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
+  letter-spacing: -0.03em;
 }
 
 .brand-badge {
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
-  background: var(--emerald-fill);
-  color: #f2f0ea;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: #14252b;
+  color: var(--accent);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -157,8 +214,10 @@ input, textarea {
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 10px 10px calc(16px + var(--safe-b));
+  padding: 12px 12px calc(18px + var(--safe-b));
   -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
 }
 
 #shell-body.match-mode {
@@ -171,18 +230,18 @@ input, textarea {
 
 #shell-nav {
   flex: 0 0 auto;
-  height: calc(56px + var(--safe-b));
-  padding: 4px 6px var(--safe-b);
-  background: var(--bg-elev);
+  height: calc(58px + var(--safe-b));
+  padding: 5px 8px var(--safe-b);
+  background: var(--bg);
   border-top: 1px solid var(--border);
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  gap: 2px;
+  gap: 4px;
   z-index: 30;
 }
 
 .nav-btn {
-  border: none;
+  border: 1px solid transparent;
   background: transparent;
   color: var(--text-3);
   border-radius: var(--radius-sm);
@@ -190,18 +249,24 @@ input, textarea {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
+  gap: 3px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
   cursor: pointer;
   padding: 4px 2px;
-  transition: color 0.12s, background 0.12s;
+  transition: color 160ms ease, background 160ms ease, border-color 160ms ease;
+}
+
+.nav-btn:hover {
+  color: var(--text);
 }
 
 .nav-btn.active {
-  color: var(--emerald-text);
-  background: rgba(44, 143, 88, 0.12);
+  color: var(--accent);
+  background: #14252b;
+  border-color: rgba(113, 227, 237, 0.25);
 }
 
 .nav-btn svg {
@@ -211,55 +276,63 @@ input, textarea {
 
 @media (min-width: 680px) {
   #shell-header {
-    min-height: 56px;
-    padding: calc(8px + var(--safe-t)) 16px 8px;
+    min-height: 64px;
+    padding: calc(10px + var(--safe-t)) 18px 10px;
+  }
+
+  .home-link {
+    font-size: 24px;
+  }
+
+  .brand-sub {
+    font-size: 11px;
   }
 
   .brand {
-    font-size: 24px;
+    font-size: 22px;
     gap: 10px;
   }
 
   .brand-badge {
     width: 32px;
     height: 32px;
-    border-radius: 7px;
+    border-radius: 9px;
   }
 
   #shell-body {
-    padding: 14px 16px calc(20px + var(--safe-b));
+    padding: 16px 18px calc(22px + var(--safe-b));
   }
 
   #shell-body.match-mode {
-    padding: 10px 14px calc(10px + var(--safe-b));
+    padding: 10px 16px calc(10px + var(--safe-b));
     gap: 10px;
   }
 
   #shell-nav {
     height: calc(64px + var(--safe-b));
-    padding: 6px 12px var(--safe-b);
+    padding: 6px 14px var(--safe-b);
     gap: 6px;
   }
 
   .nav-btn {
-    font-size: 12px;
+    font-size: 11px;
     gap: 3px;
     padding: 6px 4px;
   }
 
   .nav-btn svg {
-    width: 22px;
-    height: 22px;
+    width: 21px;
+    height: 21px;
   }
 }
 
 @media (min-width: 840px) and (min-height: 460px) and (orientation: landscape), (min-width: 1024px) {
   #shell-header {
-    padding: calc(8px + var(--safe-t)) 20px 8px;
+    padding: calc(10px + var(--safe-t)) 22px 10px;
   }
 
   #shell-body {
-    padding: 16px 20px calc(20px + var(--safe-b));
+    padding: 18px 22px calc(22px + var(--safe-b));
   }
 
   #shell-body.match-mode {
@@ -268,6 +341,13 @@ input, textarea {
   }
 
   #shell-nav {
-    padding: 6px 20px var(--safe-b);
+    padding: 6px 22px var(--safe-b);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
   }
 }

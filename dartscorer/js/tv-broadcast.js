@@ -182,17 +182,17 @@ function applyCustomLowerThird() {
   const title = (document.getElementById("lt-title")?.value || "").trim();
   const sub = (document.getElementById("lt-sub")?.value || "").trim();
   if (!title) { toast("Enter a banner title", "am"); return; }
-  setHudLowerThird(tag, title, sub, "#d69f3a");
+  setHudLowerThird(tag, title, sub, "#71e3ed");
 }
 
 function triggerManualCallout(kind) {
   const p = ui.tv.payload;
   const actName = p?.match?.players?.[p.match.currentTurnIndex]?.name || "PLAYER";
   let co = null;
-  if (kind === "180") co = makeCallout("180", "180", actName, "#d69f3a", "rgba(214,159,58,0.35)");
-  else if (kind === "break") co = makeCallout("break", "BREAK OF THROW", `${actName} breaks throw`, "#d69f3a", "rgba(214,159,58,0.35)");
-  else if (kind === "checkout") co = makeCallout("checkout", "GAME SHOT", `${actName} checks out`, "#2c8f58", "rgba(44,143,88,0.35)");
-  else if (kind === "9dart") co = makeCallout("180", "9-DART FINISH", actName, "#d69f3a", "rgba(214,159,58,0.35)");
+  if (kind === "180") co = makeCallout("180", "180", actName, "#e0b94d", "rgba(224,185,77,0.35)");
+  else if (kind === "break") co = makeCallout("break", "BREAK OF THROW", `${actName} breaks throw`, "#e0b94d", "rgba(224,185,77,0.35)");
+  else if (kind === "checkout") co = makeCallout("checkout", "GAME SHOT", `${actName} checks out`, "#71e3ed", "rgba(113,227,237,0.35)");
+  else if (kind === "9dart") co = makeCallout("180", "9-DART FINISH", actName, "#e0b94d", "rgba(224,185,77,0.35)");
   if (!co) return;
   if (ui.tv.isTVMode && !ui.tv.inTabPreview) {
     handleIncomingTVPayload({ ...(ui.tv.payload || {}), callout: co });

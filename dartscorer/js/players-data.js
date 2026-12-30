@@ -68,7 +68,7 @@ function rgbToHex(rgb) {
 function savePlayerEditor(editId) {
   const name = (document.getElementById("pe-name")?.value || "").trim();
   if (!name) { toast("Enter a player name", "am"); return; }
-  const color = window.__editPlayerColor || "#2f9c5d";
+  const color = window.__editPlayerColor || "#71e3ed";
   const flag = (document.getElementById("pe-flag")?.value || "").trim();
   const seed = (document.getElementById("pe-seed")?.value || "").trim();
   const favDouble = (document.getElementById("pe-fav-double")?.value || "").trim();
@@ -200,8 +200,8 @@ function resetPlayerSelections() {
   ui.practice.active = null;
   ui.setup.selectedPlayers = ids.slice(0, 2);
   ui.setup.teams = [
-    { name: "Team 1", color: "#2f9c5d", memberIds: ids[0] ? [ids[0]] : [] },
-    { name: "Team 2", color: "#6e9bc2", memberIds: ids[1] ? [ids[1]] : [] }
+    { name: "Team 1", color: "#71e3ed", memberIds: ids[0] ? [ids[0]] : [] },
+    { name: "Team 2", color: "#9c85ff", memberIds: ids[1] ? [ids[1]] : [] }
   ];
   ui.practice.playerId = ids[0] || "";
   ui.stats.playerId = "all";
@@ -284,9 +284,9 @@ function loadDemoData() {
 }
 
 function applyDemoData() {
-  const p1 = { id: "demo_1", name: "Tom", color: "#2f9c5d", createdAt: Date.now() - 86400000 * 14 };
-  const p2 = { id: "demo_2", name: "Dave", color: "#6e9bc2", createdAt: Date.now() - 86400000 * 14 };
-  const p3 = { id: "demo_3", name: "Martin", color: "#d69f3a", createdAt: Date.now() - 86400000 * 14 };
+  const p1 = { id: "demo_1", name: "Tom", color: "#71e3ed", createdAt: Date.now() - 86400000 * 14 };
+  const p2 = { id: "demo_2", name: "Dave", color: "#9c85ff", createdAt: Date.now() - 86400000 * 14 };
+  const p3 = { id: "demo_3", name: "Martin", color: "#e0b94d", createdAt: Date.now() - 86400000 * 14 };
 
   const randGauss = () => (Math.random() + Math.random() + Math.random() - 1.5) * 0.11;
   const makeDartAt = (tx, ty) => {

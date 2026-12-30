@@ -11,8 +11,8 @@ const TV_HOST_ROOM_KEY = "ochepro_tv_host_room_v1";
 const TV_ROOM_CODE_LEN = 5;
 
 const PLAYER_COLORS = [
-  "#2f9c5d", "#6e9bc2", "#d69f3a", "#c94b43", "#9b72b5",
-  "#c96b8e", "#3b9c94", "#cf7b3c", "#8ea84b", "#c9ad43"
+  "#71e3ed", "#9c85ff", "#e0b94d", "#e88a77", "#6fc095",
+  "#ee9a5e", "#6ea8fe", "#e382b0", "#9ed979", "#c4b6ff"
 ];
 
 const UI_ICONS = {
@@ -90,8 +90,8 @@ function esc(val) {
 function defaultState() {
   return {
     players: [
-      { id: "p_1", name: "Player 1", color: "#2f9c5d", createdAt: Date.now() },
-      { id: "p_2", name: "Player 2", color: "#6e9bc2", createdAt: Date.now() }
+      { id: "p_1", name: "Player 1", color: "#71e3ed", createdAt: Date.now() },
+      { id: "p_2", name: "Player 2", color: "#9c85ff", createdAt: Date.now() }
     ],
     archivedPlayers: [],
     savedMatches: [],
@@ -156,8 +156,8 @@ const ui = {
     cricketVariant: "standard", // standard | cutthroat
     playFormat: "singles", // singles | teams
     teams: [
-      { name: "Team 1", color: "#2f9c5d", memberIds: [state.players[0]?.id].filter(Boolean) },
-      { name: "Team 2", color: "#6e9bc2", memberIds: [state.players[1]?.id].filter(Boolean) }
+      { name: "Team 1", color: "#71e3ed", memberIds: [state.players[0]?.id].filter(Boolean) },
+      { name: "Team 2", color: "#9c85ff", memberIds: [state.players[1]?.id].filter(Boolean) }
     ],
     startScore: 501,
     isCustom: false,
@@ -278,7 +278,7 @@ function getPlayer(id) {
     return {
       id,
       name: `DartBot (${avg})`,
-      color: "#9b72b5",
+      color: "#9c85ff",
       flag: "",
       seed: "",
       isBot: true,
@@ -289,7 +289,7 @@ function getPlayer(id) {
   }
   return state.players.find(p => p.id === id)
     || (state.archivedPlayers || []).find(p => p.id === id)
-    || { id: id || "unknown", name: "Unknown", color: "#9ca0a6" };
+    || { id: id || "unknown", name: "Unknown", color: "#929baa" };
 }
 
 function getActiveMatch() {
@@ -301,7 +301,7 @@ function registerTeamProfile(team) {
   const members = (team.memberIds || []).filter(Boolean);
   const memberNames = members.map(id => getPlayer(id).name);
   const name = (team.name || "").trim() || memberNames.join(" & ") || "Team";
-  const color = team.color || "#2f9c5d";
+  const color = team.color || "#71e3ed";
   const id = "team_" + members.join("_") + "_" + name.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 12);
   if (!Array.isArray(state.archivedPlayers)) state.archivedPlayers = [];
   state.archivedPlayers = state.archivedPlayers.filter(x => x.id !== id);

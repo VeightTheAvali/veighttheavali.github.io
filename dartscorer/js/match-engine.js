@@ -240,8 +240,8 @@ function advanceAfterCheckout(m, winnerIdx, checkoutScore) {
     .reduce((s, v) => s + v.dartsUsed, 0);
 
   const legCallout = isBreak
-    ? makeCallout("break", "BREAK OF THROW", `${getPlayer(winner.id).name} · ${checkoutScore} (${legDarts} darts)`, "#d69f3a", "rgba(214,159,58,0.35)")
-    : makeCallout("checkout", `CHECKOUT ${checkoutScore}`, `${getPlayer(winner.id).name} · ${legDarts} darts`, "#2c8f58", "rgba(44,143,88,0.35)");
+    ? makeCallout("break", "BREAK OF THROW", `${getPlayer(winner.id).name} · ${checkoutScore} (${legDarts} darts)`, "#e0b94d", "rgba(224,185,77,0.35)")
+    : makeCallout("checkout", `CHECKOUT ${checkoutScore}`, `${getPlayer(winner.id).name} · ${legDarts} darts`, "#71e3ed", "rgba(113,227,237,0.35)");
 
   m.legHistory.push({
     setNumber: m.setNumber,
@@ -262,7 +262,7 @@ function advanceAfterCheckout(m, winnerIdx, checkoutScore) {
       return;
     }
     // New set
-    finalCallout = makeCallout("set", `SET ${m.setNumber}`, `${getPlayer(winner.id).name} takes the set (${checkoutScore})`, "#2c8f58", "rgba(44,143,88,0.35)");
+    finalCallout = makeCallout("set", `SET ${m.setNumber}`, `${getPlayer(winner.id).name} takes the set (${checkoutScore})`, "#71e3ed", "rgba(113,227,237,0.35)");
     m.setNumber += 1;
     m.legNumber = 1;
     m.players.forEach(p => { p.legsWon = 0; });
@@ -319,7 +319,7 @@ function finishMatch(m, winnerId) {
 
   const wInfo = getPlayer(winnerId);
   broadcastTVState(
-    makeCallout("match", "GAME SHOT", `${wInfo.name} wins`, wInfo.color, "rgba(44,143,88,0.35)"),
+    makeCallout("match", "GAME SHOT", `${wInfo.name} wins`, wInfo.color, "rgba(113,227,237,0.35)"),
     completed
   );
 
@@ -473,16 +473,16 @@ function recordDart(dart, mode, fromBot = false) {
     let callout = null;
     if (isBust) {
       toast("Bust", "cr");
-      callout = makeCallout("bust", "BUST", `${getPlayer(p.id).name} · score reset`, "#c7423a", "rgba(199,66,58,0.35)");
+      callout = makeCallout("bust", "BUST", `${getPlayer(p.id).name} · score reset`, "#e88a77", "rgba(232,138,119,0.35)");
       m.currentTurnIndex = (m.currentTurnIndex + 1) % m.players.length;
     } else if (isCheckout) {
       advanceAfterCheckout(m, m.currentTurnIndex, totalPts);
     } else {
       p.score = nextScore;
       p.startedIn = nextStartedIn;
-      if (totalPts === 180) callout = makeCallout("180", "180", `${getPlayer(p.id).name}`, "#d69f3a", "rgba(214,159,58,0.35)");
-      else if (totalPts >= 140) callout = makeCallout("ton140", `${totalPts}`, `${getPlayer(p.id).name}`, "#2c8f58", "rgba(44,143,88,0.35)");
-      else if (totalPts >= 100) callout = makeCallout("ton", `${totalPts}`, `${getPlayer(p.id).name}`, "#7ea3c4", "rgba(126,163,196,0.3)");
+      if (totalPts === 180) callout = makeCallout("180", "180", `${getPlayer(p.id).name}`, "#e0b94d", "rgba(224,185,77,0.35)");
+      else if (totalPts >= 140) callout = makeCallout("ton140", `${totalPts}`, `${getPlayer(p.id).name}`, "#71e3ed", "rgba(113,227,237,0.35)");
+      else if (totalPts >= 100) callout = makeCallout("ton", `${totalPts}`, `${getPlayer(p.id).name}`, "#9c85ff", "rgba(156,133,255,0.3)");
       m.currentTurnIndex = (m.currentTurnIndex + 1) % m.players.length;
     }
     saveState();
@@ -648,7 +648,7 @@ function commitKeypadVisit(val, dartsUsed, coAttOverride, isBust, isCheckout) {
   let callout = null;
   if (isBust) {
     toast("Bust", "cr");
-    callout = makeCallout("bust", "BUST", `${getPlayer(p.id).name} · score reset`, "#c7423a", "rgba(199,66,58,0.35)");
+    callout = makeCallout("bust", "BUST", `${getPlayer(p.id).name} · score reset`, "#e88a77", "rgba(232,138,119,0.35)");
     m.currentTurnIndex = (m.currentTurnIndex + 1) % m.players.length;
   } else if (isCheckout) {
     advanceAfterCheckout(m, m.currentTurnIndex, totalPts);
@@ -657,9 +657,9 @@ function commitKeypadVisit(val, dartsUsed, coAttOverride, isBust, isCheckout) {
     if (!p.startedIn && totalPts > 0 && m.config.inMode !== "straight") {
       p.startedIn = true;
     }
-    if (totalPts === 180) callout = makeCallout("180", "180", `${getPlayer(p.id).name}`, "#d69f3a", "rgba(214,159,58,0.35)");
-    else if (totalPts >= 140) callout = makeCallout("ton140", `${totalPts}`, `${getPlayer(p.id).name}`, "#2c8f58", "rgba(44,143,88,0.35)");
-    else if (totalPts >= 100) callout = makeCallout("ton", `${totalPts}`, `${getPlayer(p.id).name}`, "#7ea3c4", "rgba(126,163,196,0.3)");
+    if (totalPts === 180) callout = makeCallout("180", "180", `${getPlayer(p.id).name}`, "#e0b94d", "rgba(224,185,77,0.35)");
+    else if (totalPts >= 140) callout = makeCallout("ton140", `${totalPts}`, `${getPlayer(p.id).name}`, "#71e3ed", "rgba(113,227,237,0.35)");
+    else if (totalPts >= 100) callout = makeCallout("ton", `${totalPts}`, `${getPlayer(p.id).name}`, "#9c85ff", "rgba(156,133,255,0.3)");
     m.currentTurnIndex = (m.currentTurnIndex + 1) % m.players.length;
   }
   saveState();

@@ -13,9 +13,9 @@ function drawDartboardVector(ctx, cx, cy, half, opts = {}) {
   ctx.save();
   ctx.beginPath();
   ctx.arc(cx, cy, half * 0.99, 0, Math.PI * 2);
-  ctx.fillStyle = "#090d16";
+  ctx.fillStyle = "#0b0e14";
   ctx.fill();
-  ctx.strokeStyle = "rgba(148,163,184,0.22)";
+  ctx.strokeStyle = "#252b37";
   ctx.lineWidth = Math.max(1, half * 0.008);
   ctx.stroke();
 
