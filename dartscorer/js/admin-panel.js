@@ -377,6 +377,49 @@ async function adminClearStaleRooms() {
   }
 }
 
+function renderAdminUsersRowsHTML() {
+  const d = adminState.data;
+  const userUids = Array.from(new Set([
+    ...Object.keys(d.publicProfiles || {}),
+    ...Object.keys(d.globalElo || {})
+  ]));
+  const q = (adminState.search || "").trim().toLowerCase();
+  const rows = userUids.map(uid => {
+    const p = d.publicProfiles[uid] || {};
+    const g = d.globalElo[uid] || {};
+    return {
+      uid,
+      name: p.name || g.name || "Player",
+      handle: p.handle || g.handle || "",
+      color: p.color || g.color || "#71e3ed",
+      rating: typeof g.rating === "number" ? g.rating : ELO_START,
+      matches: g.matches || 0,
+      specialBadges: Array.isArray(g.specialBadges) ? g.specialBadges : []
+    };
+  }).filter(u => !q || u.name.toLowerCase().includes(q) || u.handle.toLowerCase().includes(q))
+    .sort((a, b) => b.rating - a.rating || b.matches - a.matches);
+
+  return rows.length ? rows.map(u => `
+    <div class="order-item" style="border-left:3px solid ${u.color};">
+      <div style="min-width:0; flex:1;">
+        <div class="fw-bold text-sm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+          ${esc(u.name)} ${u.handle ? `<span class="muted">@${esc(u.handle)}</span>` : ""} ${u.specialBadges.join("")}
+        </div>
+        <div class="text-xs muted num">Elo ${u.rating} · ${u.matches} rated</div>
+      </div>
+      <div class="row" style="gap:4px; flex-shrink:0;">
+        <button class="btn btn-xs btn-ghost" onclick="openAdminBadgeEditor('${u.uid}')">Badges</button>
+        <button class="btn btn-xs btn-ghost" onclick="openAdminHandleEditor('${u.uid}')">@</button>
+      </div>
+    </div>
+  `).join("") : `<div class="card text-xs muted">No matching users.</div>`;
+}
+
+function updateAdminUsersList() {
+  const el = document.getElementById("adm-users-list");
+  if (el) el.innerHTML = renderAdminUsersRowsHTML();
+}
+
 /* --- ADMIN PANEL RENDERER --- */
 function renderAdminPanel() {
   if (!isAdminAccount()) return;
@@ -432,38 +475,9 @@ function renderAdminPanel() {
       </div>
     `;
   } else if (t === "users") {
-    const q = (adminState.search || "").trim().toLowerCase();
-    const rows = userUids.map(uid => {
-      const p = d.publicProfiles[uid] || {};
-      const g = d.globalElo[uid] || {};
-      return {
-        uid,
-        name: p.name || g.name || "Player",
-        handle: p.handle || g.handle || "",
-        color: p.color || g.color || "#71e3ed",
-        rating: typeof g.rating === "number" ? g.rating : ELO_START,
-        matches: g.matches || 0,
-        specialBadges: Array.isArray(g.specialBadges) ? g.specialBadges : []
-      };
-    }).filter(u => !q || u.name.toLowerCase().includes(q) || u.handle.toLowerCase().includes(q))
-      .sort((a, b) => b.rating - a.rating || b.matches - a.matches);
-
     bodyHTML = `
-      <input class="input mb-2" placeholder="Filter by name or @handle…" value="${esc(adminState.search)}" oninput="adminState.search=this.value; renderAdminPanel();">
-      ${rows.length ? rows.map(u => `
-        <div class="order-item" style="border-left:3px solid ${u.color};">
-          <div style="min-width:0; flex:1;">
-            <div class="fw-bold text-sm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-              ${esc(u.name)} ${u.handle ? `<span class="muted">@${esc(u.handle)}</span>` : ""} ${u.specialBadges.join("")}
-            </div>
-            <div class="text-xs muted num">Elo ${u.rating} · ${u.matches} rated</div>
-          </div>
-          <div class="row" style="gap:4px; flex-shrink:0;">
-            <button class="btn btn-xs btn-ghost" onclick="openAdminBadgeEditor('${u.uid}')">Badges</button>
-            <button class="btn btn-xs btn-ghost" onclick="openAdminHandleEditor('${u.uid}')">@</button>
-          </div>
-        </div>
-      `).join("") : `<div class="card text-xs muted">No matching users.</div>`}
+      <input class="input mb-2" id="adm-user-search" placeholder="Filter by name or @handle…" value="${esc(adminState.search)}" oninput="adminState.search=this.value; updateAdminUsersList();">
+      <div id="adm-users-list">${renderAdminUsersRowsHTML()}</div>
     `;
   } else if (t === "elo") {
     const c = d.eloConfig || {};
@@ -587,7 +601,7 @@ function renderAdminPanel() {
 
   openSheet(`
     <div class="sheet-title">
-      <span>🛠️ Admin Panel (@veight)</span>
+      <span>🛠️ Admin Panel (@veight) <span class="pill num" style="font-size:10px;">v${APP_VERSION}</span></span>
       <button class="icon-btn" onclick="closeSheet()">${uiIcon("close", 15)}</button>
     </div>
     ${tabsHTML}

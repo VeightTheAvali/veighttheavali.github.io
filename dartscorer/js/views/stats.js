@@ -578,7 +578,7 @@ function renderStatsTab() {
           <div class="card tab-span-2">
             <div class="card-title">
               <span>Elo Rating Trend</span>
-              <span class="text-xs num" style="color:#e0b94d;">● ${getPlayerElo(f.playerId).provisional ? `${typeof canSeeUnrankedElo === "function" && canSeeUnrankedElo() ? `${getPlayerElo(f.playerId).rating}? · ` : ""}Unranked (${getPlayerElo(f.playerId).matches}/${ELO_PROVISIONAL_MATCHES})` : `Current ${getPlayerElo(f.playerId).rating} · Peak ${getPlayerElo(f.playerId).peak}`}</span>
+              <span class="text-xs num" style="color:#e0b94d;">● ${getPlayerElo(f.playerId).provisional ? `${typeof canSeeUnrankedElo === "function" && canSeeUnrankedElo() ? `${getPlayerElo(f.playerId).rating}? · ` : ""}Unranked (${getPlayerElo(f.playerId).matches}/${getProvisionalTarget()})` : `Current ${getPlayerElo(f.playerId).rating} · Peak ${getPlayerElo(f.playerId).peak}`}</span>
             </div>
             <canvas id="trend-elo-cv" class="chart-canvas"></canvas>
           </div>
@@ -723,7 +723,7 @@ function renderStatsTab() {
           <div class="row" style="gap:8px; margin-top:2px;">
             ${selectedPlayerElo.provisional ? `
               ${typeof canSeeUnrankedElo === "function" && canSeeUnrankedElo() ? `<span class="fw-black" style="font-size:26px; font-family:var(--font-display); color:${getEloTier(selectedPlayerElo.rating, false).color}; line-height:1;">${selectedPlayerElo.rating}?</span>` : `<span class="fw-black" style="font-size:24px; font-family:var(--font-display); color:var(--text-2); line-height:1;">Unranked</span>`}
-              <span class="pill">${typeof canSeeUnrankedElo === "function" && canSeeUnrankedElo() ? "Unranked · " : ""}${selectedPlayerElo.matches}/${ELO_PROVISIONAL_MATCHES} placements</span>
+              <span class="pill">${typeof canSeeUnrankedElo === "function" && canSeeUnrankedElo() ? "Unranked · " : ""}${selectedPlayerElo.matches}/${getProvisionalTarget()} placements</span>
             ` : `
               <span class="fw-black" style="font-size:28px; font-family:var(--font-display); color:${selectedPlayerElo.tier.color}; line-height:1;">${selectedPlayerElo.rating}</span>
               <span class="pill" style="border-color:${selectedPlayerElo.tier.color}; color:${selectedPlayerElo.tier.color};">${selectedPlayerElo.tier.name}</span>
@@ -733,7 +733,7 @@ function renderStatsTab() {
         </div>
         <div style="text-align:right;" class="text-xs muted">
           ${selectedPlayerElo.provisional
-            ? `<div>Finish ${ELO_PROVISIONAL_MATCHES - selectedPlayerElo.matches} more rated match${ELO_PROVISIONAL_MATCHES - selectedPlayerElo.matches === 1 ? "" : "es"}</div>`
+            ? `<div>Finish ${Math.max(0, getProvisionalTarget() - selectedPlayerElo.matches)} more rated match${Math.max(0, getProvisionalTarget() - selectedPlayerElo.matches) === 1 ? "" : "es"}</div>`
             : `<div>Rank <strong>#${selectedPlayerElo.rank || "—"}</strong> · Peak <strong>${selectedPlayerElo.peak}</strong></div>`}
           <div>${selectedPlayerElo.matches} rated match${selectedPlayerElo.matches === 1 ? "" : "es"}</div>
         </div>

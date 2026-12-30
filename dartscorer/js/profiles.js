@@ -177,13 +177,14 @@ async function openPublicProfile(targetUid) {
     const peak = typeof g.peak === "number" ? g.peak : rating;
     const ratedMatches = g.matches || 0;
     const ratedWins = g.wins || 0;
-    const provisional = ratedMatches < ELO_PROVISIONAL_MATCHES;
+    const provTarget = getProvisionalTarget();
+    const provisional = ratedMatches < provTarget;
     const tier = getEloTier(rating, provisional);
 
     // Compute rank from globalElo
     const allElo = allEloSnap.val() || {};
     const rankedList = Object.values(allElo)
-      .filter(x => x && x.uid && (x.matches || 0) >= ELO_PROVISIONAL_MATCHES)
+      .filter(x => x && x.uid && (x.matches || 0) >= provTarget)
       .sort((a, b) => (b.rating || 1000) - (a.rating || 1000) || (b.matches || 0) - (a.matches || 0));
     const rankIdx = rankedList.findIndex(x => x.uid === targetUid);
     const rank = rankIdx >= 0 ? rankIdx + 1 : null;
@@ -239,7 +240,7 @@ async function openPublicProfile(targetUid) {
             <div class="row" style="gap:8px; margin-top:3px;">
               ${provisional && !isAdminViewer ? `
                 <span class="fw-black" style="font-size:22px; font-family:var(--font-display); color:var(--text-2);">Unranked</span>
-                <span class="pill">${ratedMatches}/${ELO_PROVISIONAL_MATCHES}</span>
+                <span class="pill">${ratedMatches}/${provTarget}</span>
               ` : `
                 <span class="fw-black" style="font-size:26px; font-family:var(--font-display); color:${provisional ? getEloTier(rating, false).color : tier.color}; line-height:1;">${rating}${provisional ? "?" : ""}</span>
                 <span class="pill" style="border-color:${tier.color}; color:${tier.color};">${tier.name}</span>

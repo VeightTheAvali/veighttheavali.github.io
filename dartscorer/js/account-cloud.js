@@ -341,8 +341,9 @@ async function processGlobalEloSubmission(entry) {
   // Live-update Match Complete Elo strip if still open
   const stripEl = document.getElementById("match-complete-elo-strip");
   if (stripEl && stripEl.dataset.matchId === m.id) {
-    const provA = nextA.matches < ELO_PROVISIONAL_MATCHES;
-    const provB = nextB.matches < ELO_PROVISIONAL_MATCHES;
+    const provTarget = getProvisionalTarget();
+    const provA = nextA.matches < provTarget;
+    const provB = nextB.matches < provTarget;
     const reveal = canSeeUnrankedElo();
     stripEl.innerHTML = `
       <div class="card-title" style="margin-bottom:6px;"><span>Global Elo Rating</span><span class="pill pill-em">Official</span></div>
@@ -350,13 +351,13 @@ async function processGlobalEloSubmission(entry) {
         <div class="kpi-card" style="padding:7px 9px;">
           <div class="text-xs fw-bold" style="color:${nextA.color}; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(nextA.name)}</div>
           <div class="row-between mt-1">
-            ${provA && !reveal ? `<span class="pill">Unranked</span><span class="text-xs muted">${nextA.matches}/${ELO_PROVISIONAL_MATCHES}</span>` : `<span class="fw-black" style="font-size:17px; font-family:var(--font-display);">${step.beforeA} → ${step.afterA}${provA ? "?" : ""}</span>${formatEloDeltaBadge(step.deltaA)}`}
+            ${provA && !reveal ? `<span class="pill">Unranked</span><span class="text-xs muted">${nextA.matches}/${provTarget}</span>` : `<span class="fw-black" style="font-size:17px; font-family:var(--font-display);">${step.beforeA} → ${step.afterA}${provA ? "?" : ""}</span>${formatEloDeltaBadge(step.deltaA)}`}
           </div>
         </div>
         <div class="kpi-card" style="padding:7px 9px;">
           <div class="text-xs fw-bold" style="color:${nextB.color}; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(nextB.name)}</div>
           <div class="row-between mt-1">
-            ${provB && !reveal ? `<span class="pill">Unranked</span><span class="text-xs muted">${nextB.matches}/${ELO_PROVISIONAL_MATCHES}</span>` : `<span class="fw-black" style="font-size:17px; font-family:var(--font-display);">${step.beforeB} → ${step.afterB}${provB ? "?" : ""}</span>${formatEloDeltaBadge(step.deltaB)}`}
+            ${provB && !reveal ? `<span class="pill">Unranked</span><span class="text-xs muted">${nextB.matches}/${provTarget}</span>` : `<span class="fw-black" style="font-size:17px; font-family:var(--font-display);">${step.beforeB} → ${step.afterB}${provB ? "?" : ""}</span>${formatEloDeltaBadge(step.deltaB)}`}
           </div>
         </div>
       </div>
@@ -1115,8 +1116,56 @@ function notifyMatchCompleted(completedMatch, matchType = "x01") {
   if (isSignedInAccount()) {
     scheduleAccountSync(true);
     deliverSharedMatchToLinkedFriends(completedMatch, matchType);
-    if (matchType === "x01") queueGlobalEloForMatch(completedMatch);
+    if (matchType === "x01") {
+      const isOnlineGuest = !!(completedMatch.meta?.onlineRoom && completedMatch.meta.hostUid && completedMatch.meta.hostUid !== ui.account.user.uid);
+      if (isOnlineGuest) {
+        watchOnlineMatchGlobalEloResult(completedMatch);
+      } else {
+        queueGlobalEloForMatch(completedMatch);
+      }
+    }
   }
+}
+
+async function watchOnlineMatchGlobalEloResult(completedMatch) {
+  if (!completedMatch || !completedMatch.id) return;
+  try {
+    const { db } = await ensureFirebaseApp();
+    const ref = db.ref(`globalEloMatches/${completedMatch.id}`);
+    const fn = (snap) => {
+      if (!snap.exists()) return;
+      ref.off("value", fn);
+      const rec = snap.val();
+      const stripEl = document.getElementById("match-complete-elo-strip");
+      if (!stripEl || stripEl.dataset.matchId !== completedMatch.id) return;
+      const gMap = ui.account?.globalEloMap || {};
+      const g1 = gMap[rec.p1Uid] || { name: "Player 1", color: "#71e3ed", matches: 0 };
+      const g2 = gMap[rec.p2Uid] || { name: "Player 2", color: "#9c85ff", matches: 0 };
+      const provTarget = getProvisionalTarget();
+      const prov1 = (g1.matches || 0) < provTarget;
+      const prov2 = (g2.matches || 0) < provTarget;
+      const reveal = canSeeUnrankedElo();
+      stripEl.innerHTML = `
+        <div class="card-title" style="margin-bottom:6px;"><span>Global Elo Rating</span><span class="pill pill-em">Official</span></div>
+        <div class="grid-2 num">
+          <div class="kpi-card" style="padding:7px 9px;">
+            <div class="text-xs fw-bold" style="color:${g1.color}; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(g1.name)}</div>
+            <div class="row-between mt-1">
+              ${prov1 && !reveal ? `<span class="pill">Unranked</span><span class="text-xs muted">${g1.matches || 0}/${provTarget}</span>` : `<span class="fw-black" style="font-size:17px; font-family:var(--font-display);">${rec.p1Before} → ${rec.p1After}${prov1 ? "?" : ""}</span>${formatEloDeltaBadge(rec.p1Delta)}`}
+            </div>
+          </div>
+          <div class="kpi-card" style="padding:7px 9px;">
+            <div class="text-xs fw-bold" style="color:${g2.color}; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(g2.name)}</div>
+            <div class="row-between mt-1">
+              ${prov2 && !reveal ? `<span class="pill">Unranked</span><span class="text-xs muted">${g2.matches || 0}/${provTarget}</span>` : `<span class="fw-black" style="font-size:17px; font-family:var(--font-display);">${rec.p2Before} → ${rec.p2After}${prov2 ? "?" : ""}</span>${formatEloDeltaBadge(rec.p2Delta)}`}
+            </div>
+          </div>
+        </div>
+      `;
+    };
+    ref.on("value", fn);
+    setTimeout(() => { try { ref.off("value", fn); } catch (_) {} }, 15000);
+  } catch (_) {}
 }
 
 async function deliverSharedMatchToLinkedFriends(completedMatch, matchType) {
@@ -1432,12 +1481,10 @@ function initAccountSystem() {
       } else {
         stopInboxListener();
         stopLinkRequestListeners();
-        stopGlobalEloListener();
         ui.account.user = null;
         ui.account.profile = null;
         ui.account.incomingLinkRequests = [];
         ui.account.approvedLinks = [];
-        ui.account.globalEloMap = {};
         ui.account.syncStatus = "guest";
         ui.account.error = "";
         refreshAccountUI();
@@ -1525,7 +1572,6 @@ async function signOutOfficialAccount() {
     const { auth } = await ensureFirebaseApp();
     stopInboxListener();
     stopLinkRequestListeners();
-    stopGlobalEloListener();
     clearTimeout(accountSyncTimer);
     await auth.signOut();
     if (typeof cloudReady !== "undefined") cloudReady = null;
@@ -1533,7 +1579,6 @@ async function signOutOfficialAccount() {
     ui.account.profile = null;
     ui.account.incomingLinkRequests = [];
     ui.account.approvedLinks = [];
-    ui.account.globalEloMap = {};
     ui.account.syncStatus = "guest";
     ui.account.error = "";
     toast("Signed out — local data kept in guest mode", "am");
@@ -1681,7 +1726,7 @@ function openAccountSheet() {
     openSheet(`
       <div id="account-sheet-marker"></div>
       <div class="sheet-title">
-        <span>${uiIcon("user", 16)} Official Account</span>
+        <span>${uiIcon("user", 16)} Official Account <span class="pill num" style="font-size:10px;">v${APP_VERSION}</span></span>
         <button class="icon-btn" onclick="accountSheetOpen=false; closeSheet()">${uiIcon("close", 15)}</button>
       </div>
 
@@ -1800,7 +1845,7 @@ function openAccountSheet() {
   openSheet(`
     <div id="account-sheet-marker"></div>
     <div class="sheet-title">
-      <span>${uiIcon("user", 16)} Account &amp; Cloud Sync</span>
+      <span>${uiIcon("user", 16)} Account &amp; Cloud Sync <span class="pill num" style="font-size:10px;">v${APP_VERSION}</span></span>
       <button class="icon-btn" onclick="accountSheetOpen=false; closeSheet()">${uiIcon("close", 15)}</button>
     </div>
 

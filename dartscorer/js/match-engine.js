@@ -413,7 +413,7 @@ function finishMatch(m, winnerId) {
               <div class="text-xs fw-bold" style="color:${info.color}; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(info.name)}</div>
               <div class="row-between mt-1">
                 ${curElo.provisional && !(typeof canSeeUnrankedElo === "function" && canSeeUnrankedElo())
-                  ? `<span class="pill">Unranked</span><span class="text-xs muted">${curElo.matches}/${ELO_PROVISIONAL_MATCHES}</span>`
+                  ? `<span class="pill">Unranked</span><span class="text-xs muted">${curElo.matches}/${getProvisionalTarget()}</span>`
                   : `<span class="fw-black" style="font-size:17px; font-family:var(--font-display);">${ed.before} → ${ed.after}${curElo.provisional ? "?" : ""}</span>${formatEloDeltaBadge(ed.delta)}`}
               </div>
             </div>
@@ -608,6 +608,11 @@ function submitCurrentVisitManual() {
 }
 
 function kpTap(k) {
+  const m = getActiveMatch();
+  if (m && typeof isOnlineOpponentTurn === "function" && isOnlineOpponentTurn(m)) {
+    toast("Waiting for opponent's turn", "am");
+    return;
+  }
   if (k === "CLR") { ui.keypadBuf = ""; render(); return; }
   if (k === "OK") { submitKeypad(); return; }
   if (ui.keypadBuf.length >= 3) return;
@@ -619,6 +624,10 @@ function kpTap(k) {
 
 function submitKeypadVal(val) {
   const m = getActiveMatch();
+  if (m && typeof isOnlineOpponentTurn === "function" && isOnlineOpponentTurn(m)) {
+    toast("Waiting for opponent's turn", "am");
+    return;
+  }
   const prevVisits = m ? m.visits.length : 0;
   const actName = m ? getPlayer(m.players[m.currentTurnIndex].id).name : "";
   ui.keypadBuf = String(val);
@@ -787,6 +796,10 @@ function undoOneDart() {
   cancelBotThrow();
   const m = getActiveMatch();
   if (!m) return;
+  if (typeof isOnlineOpponentTurn === "function" && isOnlineOpponentTurn(m)) {
+    toast("Waiting for opponent's turn", "am");
+    return;
+  }
   ui.dbdMult = 1;
   ui.kbBuf = "";
 
@@ -828,6 +841,7 @@ function undoOneDart() {
   }
 
   saveState();
+  if (typeof pushOnlineMatchState === "function") pushOnlineMatchState(m);
   broadcastTVState();
   render();
   scheduleBotThrowIfNeeded(1100);

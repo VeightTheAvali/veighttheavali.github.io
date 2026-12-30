@@ -107,7 +107,7 @@ function launchWeaknessDrill(playerId, targetLabel = "D16") {
     ui.practice.mode = "bobs27";
   } else {
     ui.practice.mode = "target99";
-    ui.practice.target99Bed = targetLabel;
+    ui.practice.t99Target = targetLabel;
   }
   ui.tab = "practice";
   if (typeof startPractice === "function") startPractice();

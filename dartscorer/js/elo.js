@@ -8,6 +8,11 @@ const ELO_MIN = 0;
 const ELO_MAX = 2500;
 const ELO_PROVISIONAL_MATCHES = 5;
 
+function getProvisionalTarget() {
+  const n = Number(typeof ui !== "undefined" && ui.account?.eloConfig?.provisionalMatches);
+  return Number.isFinite(n) && n >= 1 ? n : ELO_PROVISIONAL_MATCHES;
+}
+
 const ELO_TIERS = [
   { min: 2200, name: "Grandmaster", color: "#f4c44e" },
   { min: 1900, name: "Master",      color: "#eb8c86" },
@@ -83,7 +88,7 @@ function calculateMatchEloStep(beforeA, matchesA, beforeB, matchesB, m, statsObj
   const expB = 1 - expA;
 
   const cfg = (typeof ui !== "undefined" && ui.account && ui.account.eloConfig) || {};
-  const provTarget = Number(cfg.provisionalMatches) || ELO_PROVISIONAL_MATCHES;
+  const provTarget = getProvisionalTarget();
   const maxLen = Number(cfg.maxLenMult) || 2.00;
   const eventMult = clampNum(Number(cfg.eventMultiplier) || 1.0, 0.5, 3.0);
 
@@ -218,8 +223,9 @@ function computeAllEloData() {
     };
   }
 
+  const provTarget = getProvisionalTarget();
   Object.values(players).forEach(rec => {
-    rec.provisional = rec.matches < ELO_PROVISIONAL_MATCHES;
+    rec.provisional = rec.matches < provTarget;
     rec.tier = getEloTier(rec.rating, rec.provisional);
   });
 
@@ -241,12 +247,13 @@ function computeAllEloData() {
 
 function getGlobalEloLeaderboard() {
   const map = ui.account?.globalEloMap || {};
+  const provTarget = getProvisionalTarget();
   const list = Object.values(map)
     .filter(r => r && r.uid)
     .map(r => {
       const rating = typeof r.rating === "number" ? r.rating : ELO_START;
       const matches = r.matches || 0;
-      const provisional = matches < ELO_PROVISIONAL_MATCHES;
+      const provisional = matches < provTarget;
       return {
         ...r,
         rating,
@@ -289,7 +296,7 @@ function getPlayerElo(pid) {
       const found = lb.find(x => x.uid === pInfo.linkedUid);
       const rating = typeof g.rating === "number" ? g.rating : ELO_START;
       const matches = g.matches || 0;
-      const provisional = matches < ELO_PROVISIONAL_MATCHES;
+      const provisional = matches < getProvisionalTarget();
       const gHistory = Array.isArray(g.history) && g.history.length
         ? g.history
         : (matches > 0 ? [{ matchId: g.lastMatchId || "", ts: g.updatedAt || Date.now(), rating, delta: g.lastDelta || 0 }] : []);
