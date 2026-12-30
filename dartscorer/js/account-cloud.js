@@ -84,6 +84,19 @@ function isAdminAccount() {
   return isSignedInAccount() && cleanHandle(ui.account.profile?.handle || "") === "veight";
 }
 
+function canSeeUnrankedElo() {
+  return isAdminAccount() && !!ui.account?.showUnrankedElo;
+}
+
+function toggleAdminShowUnrankedElo() {
+  if (!isAdminAccount()) return;
+  ui.account.showUnrankedElo = !ui.account.showUnrankedElo;
+  saveAccountMeta({ showUnrankedElo: ui.account.showUnrankedElo });
+  toast(ui.account.showUnrankedElo ? "Showing hidden placement Elo" : "Hiding placement Elo", "em");
+  if (typeof renderAdminPanel === "function") renderAdminPanel();
+  render();
+}
+
 function getSelfPlayer() {
   if (!isSignedInAccount()) return null;
   const uid = ui.account.user.uid;
@@ -330,19 +343,20 @@ async function processGlobalEloSubmission(entry) {
   if (stripEl && stripEl.dataset.matchId === m.id) {
     const provA = nextA.matches < ELO_PROVISIONAL_MATCHES;
     const provB = nextB.matches < ELO_PROVISIONAL_MATCHES;
+    const reveal = canSeeUnrankedElo();
     stripEl.innerHTML = `
       <div class="card-title" style="margin-bottom:6px;"><span>Global Elo Rating</span><span class="pill pill-em">Official</span></div>
       <div class="grid-2 num">
         <div class="kpi-card" style="padding:7px 9px;">
           <div class="text-xs fw-bold" style="color:${nextA.color}; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(nextA.name)}</div>
           <div class="row-between mt-1">
-            ${provA ? `<span class="pill">Unranked</span><span class="text-xs muted">${nextA.matches}/${ELO_PROVISIONAL_MATCHES}</span>` : `<span class="fw-black" style="font-size:17px; font-family:var(--font-display);">${step.beforeA} → ${step.afterA}</span>${formatEloDeltaBadge(step.deltaA)}`}
+            ${provA && !reveal ? `<span class="pill">Unranked</span><span class="text-xs muted">${nextA.matches}/${ELO_PROVISIONAL_MATCHES}</span>` : `<span class="fw-black" style="font-size:17px; font-family:var(--font-display);">${step.beforeA} → ${step.afterA}${provA ? "?" : ""}</span>${formatEloDeltaBadge(step.deltaA)}`}
           </div>
         </div>
         <div class="kpi-card" style="padding:7px 9px;">
           <div class="text-xs fw-bold" style="color:${nextB.color}; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(nextB.name)}</div>
           <div class="row-between mt-1">
-            ${provB ? `<span class="pill">Unranked</span><span class="text-xs muted">${nextB.matches}/${ELO_PROVISIONAL_MATCHES}</span>` : `<span class="fw-black" style="font-size:17px; font-family:var(--font-display);">${step.beforeB} → ${step.afterB}</span>${formatEloDeltaBadge(step.deltaB)}`}
+            ${provB && !reveal ? `<span class="pill">Unranked</span><span class="text-xs muted">${nextB.matches}/${ELO_PROVISIONAL_MATCHES}</span>` : `<span class="fw-black" style="font-size:17px; font-family:var(--font-display);">${step.beforeB} → ${step.afterB}${provB ? "?" : ""}</span>${formatEloDeltaBadge(step.deltaB)}`}
           </div>
         </div>
       </div>
@@ -1379,6 +1393,7 @@ function initAccountSystem() {
   const meta = loadAccountMeta();
   ui.account.lastSyncedAt = meta.lastSyncedAt || 0;
   ui.account.pendingSync = !!meta.pendingSync;
+  ui.account.showUnrankedElo = !!meta.showUnrankedElo;
 
   window.addEventListener("online", () => {
     if (isSignedInAccount() && (ui.account.pendingSync || ui.account.syncStatus === "offline")) {

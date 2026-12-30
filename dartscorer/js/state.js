@@ -170,6 +170,7 @@ const ui = {
     incomingLinkRequests: [],
     approvedLinks: [],
     globalEloMap: {},
+    showUnrankedElo: false,
     error: "",
     busy: false
   },

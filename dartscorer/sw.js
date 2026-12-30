@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "ochepro-offline-v16";
+const CACHE_NAME = "ochepro-offline-v17";
 const PRECACHE_URLS = [
   "./",
   "./index.html",

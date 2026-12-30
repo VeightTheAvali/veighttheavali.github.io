@@ -413,6 +413,16 @@ function renderAdminPanel() {
         <div class="kpi-card"><div class="kpi-lbl">TV Rooms</div><div class="kpi-val num" style="color:var(--amber-text);">${tvList.length}</div></div>
       </div>
       <div class="card">
+        <div class="card-title"><span>Admin Preferences</span><span class="pill pill-sky">@veight</span></div>
+        <div class="toggle-row" style="padding-top:2px;">
+          <div>
+            <div class="fw-bold text-sm">Reveal Unranked Placement Elo</div>
+            <div class="text-xs muted">Show hidden placement ratings &amp; deltas for players with &lt;5 matches</div>
+          </div>
+          <div class="switch ${ui.account?.showUnrankedElo ? "on" : ""}" onclick="toggleAdminShowUnrankedElo()"></div>
+        </div>
+      </div>
+      <div class="card">
         <div class="card-title"><span>Database Snapshot &amp; Tools</span><span class="pill pill-em">${seasonsList.length} season${seasonsList.length === 1 ? "" : "s"}</span></div>
         <div class="text-xs muted mb-2">Export all Global Elo ratings, matches, public profiles, handles, seasons, and live config as JSON.</div>
         <div class="grid-2">

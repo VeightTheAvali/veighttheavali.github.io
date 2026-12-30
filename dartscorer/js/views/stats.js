@@ -567,7 +567,7 @@ function renderStatsTab() {
           <div class="card tab-span-2">
             <div class="card-title">
               <span>Elo Rating Trend</span>
-              <span class="text-xs num" style="color:#e0b94d;">● ${getPlayerElo(f.playerId).provisional ? `Unranked (${getPlayerElo(f.playerId).matches}/${ELO_PROVISIONAL_MATCHES})` : `Current ${getPlayerElo(f.playerId).rating} · Peak ${getPlayerElo(f.playerId).peak}`}</span>
+              <span class="text-xs num" style="color:#e0b94d;">● ${getPlayerElo(f.playerId).provisional ? `${typeof canSeeUnrankedElo === "function" && canSeeUnrankedElo() ? `${getPlayerElo(f.playerId).rating}? · ` : ""}Unranked (${getPlayerElo(f.playerId).matches}/${ELO_PROVISIONAL_MATCHES})` : `Current ${getPlayerElo(f.playerId).rating} · Peak ${getPlayerElo(f.playerId).peak}`}</span>
             </div>
             <canvas id="trend-elo-cv" class="chart-canvas"></canvas>
           </div>
@@ -711,8 +711,8 @@ function renderStatsTab() {
           <div class="kpi-lbl">Elo Rating (1v1 X01 · ${selectedPlayerElo.isGlobal ? "Global" : "Local"})</div>
           <div class="row" style="gap:8px; margin-top:2px;">
             ${selectedPlayerElo.provisional ? `
-              <span class="fw-black" style="font-size:24px; font-family:var(--font-display); color:var(--text-2); line-height:1;">Unranked</span>
-              <span class="pill">${selectedPlayerElo.matches}/${ELO_PROVISIONAL_MATCHES} placements</span>
+              ${typeof canSeeUnrankedElo === "function" && canSeeUnrankedElo() ? `<span class="fw-black" style="font-size:26px; font-family:var(--font-display); color:${getEloTier(selectedPlayerElo.rating, false).color}; line-height:1;">${selectedPlayerElo.rating}?</span>` : `<span class="fw-black" style="font-size:24px; font-family:var(--font-display); color:var(--text-2); line-height:1;">Unranked</span>`}
+              <span class="pill">${typeof canSeeUnrankedElo === "function" && canSeeUnrankedElo() ? "Unranked · " : ""}${selectedPlayerElo.matches}/${ELO_PROVISIONAL_MATCHES} placements</span>
             ` : `
               <span class="fw-black" style="font-size:28px; font-family:var(--font-display); color:${selectedPlayerElo.tier.color}; line-height:1;">${selectedPlayerElo.rating}</span>
               <span class="pill" style="border-color:${selectedPlayerElo.tier.color}; color:${selectedPlayerElo.tier.color};">${selectedPlayerElo.tier.name}</span>
@@ -743,7 +743,7 @@ function renderStatsTab() {
               </div>
               <div class="row num" style="gap:5px; flex-shrink:0;">
                 ${rec.provisional
-                  ? `<span class="pill">Unranked</span>`
+                  ? `${typeof canSeeUnrankedElo === "function" && canSeeUnrankedElo() ? `<span class="fw-black" style="font-family:var(--font-display); font-size:16px; color:${getEloTier(rec.rating, false).color};">${rec.rating}?</span>` : ""}<span class="pill">Unranked</span>`
                   : `${formatEloDeltaBadge(rec.lastDelta)}<span class="fw-black" style="font-family:var(--font-display); font-size:17px; color:${rec.tier.color};">${rec.rating}</span>`}
               </div>
             </div>

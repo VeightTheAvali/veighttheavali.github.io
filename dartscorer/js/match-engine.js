@@ -412,9 +412,9 @@ function finishMatch(m, winnerId) {
             <div class="kpi-card" style="padding:7px 9px;">
               <div class="text-xs fw-bold" style="color:${info.color}; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(info.name)}</div>
               <div class="row-between mt-1">
-                ${curElo.provisional
+                ${curElo.provisional && !(typeof canSeeUnrankedElo === "function" && canSeeUnrankedElo())
                   ? `<span class="pill">Unranked</span><span class="text-xs muted">${curElo.matches}/${ELO_PROVISIONAL_MATCHES}</span>`
-                  : `<span class="fw-black" style="font-size:17px; font-family:var(--font-display);">${ed.before} → ${ed.after}</span>${formatEloDeltaBadge(ed.delta)}`}
+                  : `<span class="fw-black" style="font-size:17px; font-family:var(--font-display);">${ed.before} → ${ed.after}${curElo.provisional ? "?" : ""}</span>${formatEloDeltaBadge(ed.delta)}`}
               </div>
             </div>
           `;

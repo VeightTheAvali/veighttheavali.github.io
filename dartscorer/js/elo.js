@@ -328,7 +328,13 @@ function getPlayerElo(pid) {
 }
 
 function formatEloShort(eloRec) {
-  if (!eloRec || eloRec.provisional) return "Unranked";
+  if (!eloRec) return "Unranked";
+  if (eloRec.provisional) {
+    if (typeof canSeeUnrankedElo === "function" && canSeeUnrankedElo()) {
+      return `${eloRec.rating}?`;
+    }
+    return "Unranked";
+  }
   return String(eloRec.rating);
 }
 

@@ -55,6 +55,7 @@ function renderPlayersTab() {
                 <div class="row-between num" style="padding-top:6px; border-top:1px solid var(--border);">
                   ${r.provisional ? `
                     <div class="row" style="gap:6px;">
+                      ${typeof canSeeUnrankedElo === "function" && canSeeUnrankedElo() ? `<span class="fw-black" style="font-size:16px; font-family:var(--font-display); color:${getEloTier(r.rating, false).color};">${r.rating}?</span>` : ""}
                       <span class="pill">Unranked</span>
                       <span class="text-xs muted">${r.matches}/${ELO_PROVISIONAL_MATCHES} placements</span>
                     </div>
@@ -126,6 +127,7 @@ function renderPlayersTab() {
             <div class="row-between num" style="padding-top:6px; border-top:1px solid var(--border);">
               ${elo.provisional ? `
                 <div class="row" style="gap:6px;">
+                  ${typeof canSeeUnrankedElo === "function" && canSeeUnrankedElo() ? `<span class="fw-black" style="font-size:16px; font-family:var(--font-display); color:${getEloTier(elo.rating, false).color};">${elo.rating}?</span>` : ""}
                   <span class="pill">Unranked</span>
                   <span class="text-xs muted">${elo.matches}/${ELO_PROVISIONAL_MATCHES} placements</span>
                 </div>
