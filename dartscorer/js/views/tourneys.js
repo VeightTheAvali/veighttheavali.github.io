@@ -285,8 +285,22 @@ function renderTourneysTab() {
     return;
   }
 
-  // List view
+  // List view (with King of the Oche switcher)
+  const mode = ui.tourney.subMode || "events";
+  const topTabsHTML = `
+    <div class="seg mb-2">
+      <button class="seg-btn ${mode === "events" ? "active-em" : ""}" onclick="ui.tourney.subMode='events'; render();">Leagues &amp; Brackets</button>
+      <button class="seg-btn ${mode === "koth" ? "active-am" : ""}" onclick="ui.tourney.subMode='koth'; render();">👑 King of the Oche${state.koth?.active ? " ●" : ""}</button>
+    </div>
+  `;
+
+  if (mode === "koth" && typeof renderKothView === "function") {
+    renderKothView(body, topTabsHTML);
+    return;
+  }
+
   body.innerHTML = `
+    ${topTabsHTML}
     <div class="row-between mb-2">
       <div class="fw-black" style="font-size:17px;">Leagues &amp; Tourneys</div>
       <button class="btn btn-xs btn-primary" onclick="ui.tourney.view='create'; render();">+ New Event</button>

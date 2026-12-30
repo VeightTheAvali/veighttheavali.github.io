@@ -122,6 +122,54 @@ function isBotTurn(m) {
   return !!getPlayer(m.players[m.currentTurnIndex].id).isBot;
 }
 
+function getRollingHumanAvg(humanId) {
+  if (!humanId) return 55;
+  let pts = 0, dts = 0, count = 0;
+  const recent = (state.completedMatches || []).filter(cm => cm.players?.some(p => p.id === humanId)).slice(0, 10);
+  for (const cm of recent) {
+    for (const v of (cm.visits || [])) {
+      if (v.playerId === humanId) {
+        pts += v.isBust ? 0 : (v.points || 0);
+        dts += v.dartsUsed || 3;
+        count++;
+      }
+    }
+  }
+  if (dts < 9) return 55;
+  return Math.max(35, Math.min(115, (pts / dts) * 3));
+}
+
+function executeGhostVisit(m, curP, info) {
+  const srcMatch = (state.completedMatches || []).find(x => x.id === info.ghostMatchId);
+  const srcVisits = srcMatch
+    ? (srcMatch.visits || []).filter(v => v.playerId === info.ghostPlayerId)
+    : [];
+  const ghostVisitsSoFar = (m.visits || []).filter(v => v.playerId === curP.id).length;
+  const rec = srcVisits.length ? srcVisits[ghostVisitsSoFar % srcVisits.length] : null;
+
+  if (rec && Array.isArray(rec.darts) && rec.darts.length && ui.visitDarts.length < rec.darts.length) {
+    const d = rec.darts[ui.visitDarts.length];
+    recordDart(d, "board", true);
+    return true;
+  }
+  if (rec && ui.visitDarts.length === 0) {
+    const score = curP.score;
+    const val = rec.isBust ? 0 : Math.min(180, rec.points || 0);
+    const rem = score - val;
+    const outMode = m.config.outMode;
+    const invalidRem = rem < 0 || (rem === 1 && outMode !== "straight");
+    if (invalidRem) {
+      commitKeypadVisit(0, 3, 0, true, false);
+    } else if (rem === 0) {
+      commitKeypadVisit(val, rec.dartsUsed || 3, rec.coAttempts || 1, false, true);
+    } else {
+      commitKeypadVisit(val, rec.dartsUsed || 3, rec.coAttempts || 0, false, false);
+    }
+    return true;
+  }
+  return false;
+}
+
 function executeBotDart() {
   const m = getActiveMatch();
   if (!m) return;
@@ -129,8 +177,16 @@ function executeBotDart() {
   const info = getPlayer(curP.id);
   if (!info.isBot) return;
 
+  if (info.isGhost && executeGhostVisit(m, curP, info)) return;
+
   const live = computeLiveState(m);
-  const avg = Math.max(30, Math.min(120, info.botAvg || 65));
+  let avg = Math.max(30, Math.min(120, info.botAvg || 65));
+  if (info.isAdaptiveBot) {
+    const human = m.players.find(p => !getPlayer(p.id).isBot);
+    const baseAvg = getRollingHumanAvg(human?.id);
+    // Stay within +-3 pts of human's rolling average
+    avg = Math.max(35, Math.min(115, baseAvg + (Math.random() * 6 - 3)));
+  }
 
   // Pick realistic aim target
   let targetLabel = "T20";
@@ -297,16 +353,24 @@ function advanceAfterCheckout(m, winnerIdx, checkoutScore) {
 
 function finishMatch(m, winnerId) {
   cancelBotThrow();
+  window.__lastFinishedMatchSnapshot = JSON.parse(JSON.stringify(m));
   m.winnerId = winnerId;
   m.completedAt = Date.now();
   const completed = JSON.parse(JSON.stringify(m));
   completed.undoStack = [];
+  haptic("checkout");
 
   state.savedMatches = state.savedMatches.filter(x => x.id !== m.id);
   state.completedMatches.unshift(completed);
 
   if (completed.meta && completed.meta.tourneyId) {
     applyTournamentMatchResult(completed);
+  }
+  if (completed.meta && completed.meta.koth && typeof applyKothMatchResult === "function") {
+    applyKothMatchResult(completed);
+  }
+  if (completed.meta && completed.meta.onlineRoom && typeof pushOnlineMatchFinished === "function") {
+    pushOnlineMatchFinished(completed);
   }
 
   ui.activeMatchId = null;
@@ -325,10 +389,19 @@ function finishMatch(m, winnerId) {
   );
 
   const stats = computeMatchStats(completed);
+  const isGlobalPair = typeof isSignedInAccount === "function" && isSignedInAccount() && isRatedEloMatch(completed) &&
+    completed.players.length === 2 &&
+    getPlayer(completed.players[0].id).linkedUid && getPlayer(completed.players[1].id).linkedUid &&
+    getPlayer(completed.players[0].id).linkedUid !== getPlayer(completed.players[1].id).linkedUid;
   const eloDelta = typeof getMatchEloDelta === "function" ? getMatchEloDelta(completed.id) : null;
-  const eloStripHTML = eloDelta ? `
-    <div class="card" style="padding:10px; margin-bottom:10px;">
-      <div class="card-title" style="margin-bottom:6px;"><span>Elo Rating Update</span><span class="pill">1v1 X01</span></div>
+  const eloStripHTML = isGlobalPair && !completed.globalEloDelta ? `
+    <div id="match-complete-elo-strip" data-match-id="${completed.id}" class="card" style="padding:10px; margin-bottom:10px;">
+      <div class="card-title" style="margin-bottom:4px;"><span>Global Elo Rating</span><span class="pill pill-am">Updating…</span></div>
+      <div class="text-xs muted">Syncing official Global Elo with Firebase…</div>
+    </div>
+  ` : (eloDelta ? `
+    <div id="match-complete-elo-strip" data-match-id="${completed.id}" class="card" style="padding:10px; margin-bottom:10px;">
+      <div class="card-title" style="margin-bottom:6px;"><span>${completed.globalEloDelta ? "Global Elo Rating" : "Elo Rating Update"}</span><span class="pill">1v1 X01</span></div>
       <div class="grid-2 num">
         ${completed.players.map(pl => {
           const info = getPlayer(pl.id);
@@ -348,7 +421,7 @@ function finishMatch(m, winnerId) {
         }).join("")}
       </div>
     </div>
-  ` : "";
+  ` : "");
 
   openSheet(`
     <div class="sheet-title"><span>Match Complete</span><button class="icon-btn" onclick="closeSheet()">${uiIcon("close", 15)}</button></div>
@@ -377,18 +450,37 @@ function finishMatch(m, winnerId) {
       </table>
     </div>
     <button class="btn btn-primary btn-block mb-2" onclick="startRematch('${completed.id}')">${uiIcon("repeat", 14)} Rematch</button>
-    <div class="grid-3">
+    <div class="grid-3 mb-1">
       <button class="btn btn-sm btn-amber" onclick="openMatchCardSheet('${completed.id}')">${uiIcon("image", 13)} Card</button>
       <button class="btn btn-sm" onclick="closeSheet(); ui.tab='stats'; render();">Stats</button>
       <button class="btn btn-sm btn-ghost" onclick="closeSheet(); render();">Done</button>
     </div>
+    ${window.__lastFinishedMatchSnapshot?.id === completed.id && !completed.meta?.tourneyId ? `<button class="btn btn-xs btn-ghost btn-block mt-1" onclick="undoWinningVisit('${completed.id}')">${uiIcon("undo", 12)} Accidental Finish? Undo Winning Visit</button>` : ""}
   `);
+}
+
+function undoWinningVisit(completedId) {
+  const snap = window.__lastFinishedMatchSnapshot;
+  if (!snap || snap.id !== completedId) { toast("Cannot undo this match", "am"); return; }
+  const completed = state.completedMatches.find(x => x.id === completedId);
+  if (completed && completed.globalEloDelta) {
+    toast("Global Elo already recorded on server", "am");
+    return;
+  }
+  state.completedMatches = state.completedMatches.filter(x => x.id !== completedId);
+  state.savedMatches.unshift(snap);
+  ui.activeMatchId = snap.id;
+  window.__lastFinishedMatchSnapshot = null;
+  closeSheet();
+  undoOneDart();
+  toast("Winning visit undone — match resumed", "em");
 }
 
 function recordDart(dart, mode, fromBot = false) {
   const m = getActiveMatch();
   if (!m) return;
   if (!fromBot && isBotTurn(m)) { toast("DartBot is throwing", "am"); return; }
+  if (!fromBot && typeof isOnlineOpponentTurn === "function" && isOnlineOpponentTurn(m)) { toast("Waiting for opponent's turn", "am"); return; }
   if (ui.tv.taleOfTape) ui.tv.taleOfTape = false;
   // Auto-reset Single/Double/Treble toggle to Single after EVERY dart
   ui.dbdMult = 1;
@@ -475,20 +567,24 @@ function recordDart(dart, mode, fromBot = false) {
 
     let callout = null;
     if (isBust) {
+      haptic("bust");
       toast("Bust", "cr");
       callout = makeCallout("bust", "BUST", `${getPlayer(p.id).name} · score reset`, "#e88a77", "rgba(232,138,119,0.35)");
       m.currentTurnIndex = (m.currentTurnIndex + 1) % m.players.length;
     } else if (isCheckout) {
+      haptic("checkout");
       advanceAfterCheckout(m, m.currentTurnIndex, totalPts);
     } else {
       p.score = nextScore;
       p.startedIn = nextStartedIn;
-      if (totalPts === 180) callout = makeCallout("180", "180", `${getPlayer(p.id).name}`, "#e0b94d", "rgba(224,185,77,0.35)");
+      if (totalPts === 180) { haptic("180"); callout = makeCallout("180", "180", `${getPlayer(p.id).name}`, "#e0b94d", "rgba(224,185,77,0.35)"); }
       else if (totalPts >= 140) callout = makeCallout("ton140", `${totalPts}`, `${getPlayer(p.id).name}`, "#71e3ed", "rgba(113,227,237,0.35)");
       else if (totalPts >= 100) callout = makeCallout("ton", `${totalPts}`, `${getPlayer(p.id).name}`, "#9c85ff", "rgba(156,133,255,0.3)");
+      else haptic("tap");
       m.currentTurnIndex = (m.currentTurnIndex + 1) % m.players.length;
     }
     saveState();
+    if (typeof pushOnlineMatchState === "function") pushOnlineMatchState(m);
     const visitFlash = { id: uid("vf"), playerId: p.id, points: totalPts, isBust, isCheckout, ts: Date.now() };
     if (!isCheckout) broadcastTVState(callout, null, visitFlash);
   } else {
@@ -609,9 +705,19 @@ function openCheckoutPromptSheet(val, isCheckout) {
       <div class="grid-4 mb-2">
         ${[0, 1, 2, 3].map(att => `<button class="btn ${att === 0 ? "btn-primary" : "btn-amber"}" onclick="closeSheet(); commitKeypadVisit(${val}, 3, ${att}, false, false);">${att}</button>`).join("")}
       </div>
-      <div class="text-xs muted">You can disable this prompt in Match Settings.</div>
+      <button class="btn btn-xs btn-ghost btn-block" onclick="disableCheckoutPromptAndCommit(${val})">Always Skip (Fast Pub Scoring)</button>
     `);
   }
+}
+
+function disableCheckoutPromptAndCommit(val) {
+  const m = getActiveMatch();
+  if (m) m.config.coPrompt = false;
+  ui.setup.coPrompt = false;
+  saveUIPrefs();
+  closeSheet();
+  commitKeypadVisit(val, 3, 0, false, false);
+  toast("Double prompt disabled (re-enable in Match Settings)", "am");
 }
 
 function commitKeypadVisit(val, dartsUsed, coAttOverride, isBust, isCheckout) {
@@ -650,22 +756,26 @@ function commitKeypadVisit(val, dartsUsed, coAttOverride, isBust, isCheckout) {
 
   let callout = null;
   if (isBust) {
+    haptic("bust");
     toast("Bust", "cr");
     callout = makeCallout("bust", "BUST", `${getPlayer(p.id).name} · score reset`, "#e88a77", "rgba(232,138,119,0.35)");
     m.currentTurnIndex = (m.currentTurnIndex + 1) % m.players.length;
   } else if (isCheckout) {
+    haptic("checkout");
     advanceAfterCheckout(m, m.currentTurnIndex, totalPts);
   } else {
     p.score -= totalPts;
     if (!p.startedIn && totalPts > 0 && m.config.inMode !== "straight") {
       p.startedIn = true;
     }
-    if (totalPts === 180) callout = makeCallout("180", "180", `${getPlayer(p.id).name}`, "#e0b94d", "rgba(224,185,77,0.35)");
+    if (totalPts === 180) { haptic("180"); callout = makeCallout("180", "180", `${getPlayer(p.id).name}`, "#e0b94d", "rgba(224,185,77,0.35)"); }
     else if (totalPts >= 140) callout = makeCallout("ton140", `${totalPts}`, `${getPlayer(p.id).name}`, "#71e3ed", "rgba(113,227,237,0.35)");
     else if (totalPts >= 100) callout = makeCallout("ton", `${totalPts}`, `${getPlayer(p.id).name}`, "#9c85ff", "rgba(156,133,255,0.3)");
+    else haptic("ok");
     m.currentTurnIndex = (m.currentTurnIndex + 1) % m.players.length;
   }
   saveState();
+  if (typeof pushOnlineMatchState === "function") pushOnlineMatchState(m);
   const visitFlash = { id: uid("vf"), playerId: p.id, points: totalPts, isBust, isCheckout, ts: Date.now() };
   if (!isCheckout) broadcastTVState(callout, null, visitFlash);
   render();

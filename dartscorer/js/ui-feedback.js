@@ -1,8 +1,18 @@
 "use strict";
 
 /* ============================================================================
-   3. FEEDBACK: TOAST, BREAK BANNER, SHEETS & CONFIRM DIALOG
+   3. FEEDBACK: HAPTICS, TOAST, BREAK BANNER, SHEETS & CONFIRM DIALOG
    ============================================================================ */
+function haptic(kind = "tap") {
+  if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") return;
+  try {
+    if (kind === "tap") navigator.vibrate(12);
+    else if (kind === "ok") navigator.vibrate(20);
+    else if (kind === "bust") navigator.vibrate([45, 35, 45]);
+    else if (kind === "checkout" || kind === "180") navigator.vibrate([30, 25, 65]);
+  } catch (_) {}
+}
+
 let toastSeq = 0;
 function toast(msg, tone = "", opts = null) {
   const root = document.getElementById("toast-root");

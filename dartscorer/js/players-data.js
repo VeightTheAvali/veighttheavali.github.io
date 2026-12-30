@@ -82,7 +82,10 @@ function savePlayerEditor(editId) {
     }
   });
   const badRoutes = Object.keys(customCheckouts).filter(k => routeTotal(customCheckouts[k]) !== Number(k));
-  if (badRoutes.length) toast(`Route does not add up, ignored: ${badRoutes.join(", ")}`, "am");
+  if (badRoutes.length) {
+    badRoutes.forEach(k => delete customCheckouts[k]);
+    toast(`Route does not add up, ignored: ${badRoutes.join(", ")}`, "am");
+  }
   if (editId) {
     const p = state.players.find(x => x.id === editId);
     if (p) { p.name = name; p.color = color; p.flag = flag; p.seed = seed; p.favDouble = favDouble; p.customCheckouts = customCheckouts; p.updatedAt = Date.now(); }

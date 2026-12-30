@@ -75,8 +75,23 @@ function renderPlayTab() {
     `).join("")}
   `;
 
+  const lastDone = (state.completedMatches || []).find(m => Array.isArray(m.players) && m.players.length >= 2 && !m.players.some(p => String(p.id).startsWith("ghost_")));
+  const quickPlayHTML = !totalSaved && lastDone ? `
+    <div class="card" style="padding:10px 14px;">
+      <div class="row-between">
+        <div style="min-width:0; flex:1;">
+          <div class="card-title" style="margin-bottom:2px;"><span>Quick Play Last Match</span></div>
+          <div class="fw-bold text-sm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${lastDone.players.map(p => esc(getPlayer(p.id).name)).join(" vs ")}</div>
+          <div class="text-xs muted num">${lastDone.config.startScore} · ${lastDone.config.formatType === "bestOf" ? "BO" : "FT"}${lastDone.config.legsTarget}L${lastDone.config.setsTarget > 1 ? `/${lastDone.config.setsTarget}S` : ""}</div>
+        </div>
+        <button class="btn btn-sm btn-primary" onclick="startRematch('${lastDone.id}')">${uiIcon("repeat", 13)} Replay</button>
+      </div>
+    </div>
+  ` : "";
+
   body.innerHTML = `
     ${savedHTML}
+    ${quickPlayHTML}
     <div class="tab-grid">
       <div class="tab-col">
         <div class="card">
@@ -106,6 +121,7 @@ function renderPlayTab() {
           <div class="card-title">
             <span>${isTeams ? `Teams (${s.teams.length}/4)` : `Players (${s.selectedPlayers.length}/${isCricket ? 4 : 8})`}</span>
             <div class="row" style="gap:5px;">
+              ${!isTeams && s.selectedPlayers.length >= 2 ? `<button class="btn btn-xs btn-ghost" onclick="swapSetupStarter()" title="Swap throw order">⇅ Swap</button>` : ""}
               ${!isTeams ? `<button class="btn btn-xs btn-ghost" onclick="shuffleSetupPlayers()">Shuffle</button>` : ""}
               <button class="btn btn-xs btn-ghost" onclick="openPlayerEditor()">+ New</button>
             </div>
@@ -139,19 +155,53 @@ function renderPlayTab() {
             <div class="divider"></div>
             <div class="toggle-row" style="padding-top:2px;">
               <div>
-                <div class="fw-bold text-sm">Play vs DartBot</div>
-                <div class="text-xs muted">CPU opponent at target 3-dart average</div>
+                <div class="fw-bold text-sm">CPU Opponent (Bot / Ghost)</div>
+                <div class="text-xs muted">Fixed avg, Adaptive Bot, or Ghost of a past match</div>
               </div>
               <div class="switch ${s.useBot ? "on" : ""}" onclick="ui.setup.useBot=!ui.setup.useBot; render();"></div>
             </div>
             ${s.useBot ? `
-              <div class="mt-1">
-                <div class="row-between text-xs fw-bold mb-1">
-                  <span class="muted">DartBot Target 3-Dart Average</span>
-                  <span id="bot-avg-pill" class="pill pill-am num">${s.botAvg} avg</span>
+              <div class="mt-2">
+                <div class="seg mb-2">
+                  <button class="seg-btn ${(s.botMode || "fixed") === "fixed" ? "active-em" : ""}" onclick="ui.setup.botMode='fixed'; render();">Fixed Avg</button>
+                  <button class="seg-btn ${s.botMode === "adaptive" ? "active-em" : ""}" onclick="ui.setup.botMode='adaptive'; render();">Adaptive</button>
+                  <button class="seg-btn ${s.botMode === "ghost" ? "active-em" : ""}" onclick="ui.setup.botMode='ghost'; render();">Ghost</button>
                 </div>
-                <input type="range" min="35" max="115" step="5" value="${s.botAvg}" style="width:100%;accent-color:var(--amber);" oninput="ui.setup.botAvg=parseInt(this.value,10); const b=document.getElementById('bot-avg-pill'); if(b) b.textContent=this.value+' avg';" onchange="ui.setup.botAvg=parseInt(this.value,10); render();">
-                <div class="row-between text-xs muted num"><span>35 (Beginner)</span><span>70 (Club)</span><span>115 (Pro)</span></div>
+                ${(s.botMode || "fixed") === "fixed" ? `
+                  <div class="row-between text-xs fw-bold mb-1">
+                    <span class="muted">DartBot Target 3-Dart Average</span>
+                    <span id="bot-avg-pill" class="pill pill-am num">${s.botAvg} avg</span>
+                  </div>
+                  <input type="range" min="35" max="115" step="5" value="${s.botAvg}" style="width:100%;accent-color:var(--amber);" oninput="ui.setup.botAvg=parseInt(this.value,10); const b=document.getElementById('bot-avg-pill'); if(b) b.textContent=this.value+' avg';" onchange="ui.setup.botAvg=parseInt(this.value,10); render();">
+                  <div class="row-between text-xs muted num"><span>35 (Beginner)</span><span>70 (Club)</span><span>115 (Pro)</span></div>
+                ` : s.botMode === "adaptive" ? `
+                  <div class="text-xs muted">Automatically matches your rolling 10-match 3DA (±3 pts) for close practice games.</div>
+                ` : (() => {
+                  const ghostOptions = [];
+                  (state.completedMatches || []).slice(0, 20).forEach(cm => {
+                    const st = computeMatchStats(cm);
+                    (cm.players || []).forEach(pl => {
+                      const inf = getPlayer(pl.id);
+                      if (inf.isBot || inf.isGhost) return;
+                      ghostOptions.push({
+                        val: `${cm.id}::${pl.id}`,
+                        label: `${inf.name} (${(st[pl.id]?.avg3 || 0).toFixed(1)} avg · ${cm.config.startScore} · ${new Date(cm.completedAt || cm.createdAt).toLocaleDateString()})`
+                      });
+                    });
+                  });
+                  const curVal = s.ghostMatchId && s.ghostPlayerId ? `${s.ghostMatchId}::${s.ghostPlayerId}` : (ghostOptions[0]?.val || "");
+                  if (!s.ghostMatchId && ghostOptions[0]) {
+                    const [mid, pid] = ghostOptions[0].val.split("::");
+                    s.ghostMatchId = mid;
+                    s.ghostPlayerId = pid;
+                  }
+                  return ghostOptions.length ? `
+                    <label class="field-label">Replay Recorded Performance</label>
+                    <select class="select" onchange="const parts=this.value.split('::'); ui.setup.ghostMatchId=parts[0]; ui.setup.ghostPlayerId=parts[1]; saveUIPrefs();">
+                      ${ghostOptions.map(o => `<option value="${esc(o.val)}" ${o.val === curVal ? "selected" : ""}>${esc(o.label)}</option>`).join("")}
+                    </select>
+                  ` : `<div class="text-xs muted">Finish at least 1 X01 match first to race against a Ghost!</div>`;
+                })()}
               </div>
             ` : ""}
           ` : ""}
@@ -244,6 +294,7 @@ function renderPlayTab() {
       </div>
 
       <button class="btn ${isCricket ? "btn-amber" : "btn-primary"} btn-block tab-span-2" style="height:48px; font-size:16px;" onclick="handleStartMatch(false)">${isCricket ? "Start Cricket Match" : "Start Match"}</button>
+      ${!isCricket ? `<button class="btn btn-sm btn-ghost btn-block tab-span-2" onclick="openOnlineMatchSheet()">${uiIcon("radio", 14)} Play Live Online 1v1 (Firebase Room)</button>` : ""}
     </div>
   `;
 }
@@ -323,8 +374,17 @@ function handleStartMatch(withBullUp) {
   } else {
     pids = [...ui.setup.selectedPlayers];
     if (ui.setup.gameMode !== "cricket" && ui.setup.useBot) {
-      const botId = "bot_" + (ui.setup.botAvg || 65);
-      pids = pids.filter(id => !String(id).startsWith("bot_"));
+      let botId = "bot_" + (ui.setup.botAvg || 65);
+      if (ui.setup.botMode === "adaptive") {
+        botId = "bot_adaptive";
+      } else if (ui.setup.botMode === "ghost") {
+        if (!ui.setup.ghostMatchId || !ui.setup.ghostPlayerId) {
+          toast("Select a recorded match for Ghost Mode", "am");
+          return;
+        }
+        botId = `ghost::${ui.setup.ghostMatchId}::${ui.setup.ghostPlayerId}`;
+      }
+      pids = pids.filter(id => !String(id).startsWith("bot_") && !String(id).startsWith("ghost::"));
       if (!pids.length && state.players[0]) pids.push(state.players[0].id);
       pids.push(botId);
     }
@@ -381,3 +441,12 @@ function confirmDeleteSavedMatch(id) {
   });
 }
 
+
+function swapSetupStarter() {
+  const sel = ui.setup.selectedPlayers;
+  if (!Array.isArray(sel) || sel.length < 2) return;
+  const first = sel.shift();
+  sel.push(first);
+  saveUIPrefs();
+  render();
+}

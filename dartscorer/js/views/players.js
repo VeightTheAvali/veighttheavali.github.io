@@ -41,7 +41,7 @@ function renderPlayersTab() {
                     <span class="pill num" style="padding:2px 6px;">${r.rank ? "#" + r.rank : "—"}</span>
                     <span class="dot" style="width:11px;height:11px;background:${r.color || "#71e3ed"};"></span>
                     <div style="min-width:0;">
-                      <div class="fw-bold" style="font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${r.flag ? `<span style="margin-right:4px;">${esc(r.flag)}</span>` : ""}${esc(r.name || "Player")}${isMe ? `<span class="pill pill-em" style="padding:1px 6px;margin-left:5px;">YOU</span>` : ""}</div>
+                      <div class="fw-bold" style="font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${r.flag ? `<span style="margin-right:4px;">${esc(r.flag)}</span>` : ""}${esc(r.name || "Player")}${isMe ? `<span class="pill pill-em" style="padding:1px 6px;margin-left:5px;">YOU</span>` : ""}${Array.isArray(r.badges) && r.badges.length ? `<span style="margin-left:5px;font-size:12px;">${r.badges.slice(0, 4).join("")}</span>` : ""}</div>
                       <div class="text-xs muted num">${r.handle ? "@" + esc(r.handle) + " · " : ""}${r.matches} rated · ${r.wins} wins</div>
                     </div>
                   </div>

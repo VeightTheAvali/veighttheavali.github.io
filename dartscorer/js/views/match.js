@@ -134,7 +134,16 @@ function renderActiveMatch() {
   `;
 
   const tz = document.getElementById("thumb-zone");
-  if (ui.inputMode === "keypad") renderKeypadZone(tz, m, live);
+  if (typeof isOnlineOpponentTurn === "function" && isOnlineOpponentTurn(m)) {
+    const opp = getPlayer(m.players[m.currentTurnIndex].id);
+    tz.innerHTML = `
+      <div class="card" style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:8px; margin:0;">
+        <span class="pill pill-am">ONLINE · ROOM ${esc(m.meta.onlineRoom)}</span>
+        <div class="fw-black" style="font-size:20px; color:${opp.color};">Waiting for ${esc(opp.name)}…</div>
+        <div class="text-xs muted">Scoreboard updates live when they submit their visit.</div>
+      </div>
+    `;
+  } else if (ui.inputMode === "keypad") renderKeypadZone(tz, m, live);
   else if (ui.inputMode === "dbd") renderDBDZone(tz);
   else renderBoardZone(tz, m, live);
 }

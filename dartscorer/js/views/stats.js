@@ -276,9 +276,9 @@ async function shareMatchCardNative() {
   downloadMatchCardPNG();
 }
 
-// "All Players" leaves DartBot out of the numbers
+// "All Players" leaves DartBot & Ghost out of the numbers
 function humanIds(m) {
-  return m.players.map(p => p.id).filter(id => !String(id).startsWith("bot_"));
+  return m.players.map(p => p.id).filter(id => !String(id).startsWith("bot_") && !String(id).startsWith("ghost::"));
 }
 
 function renderStatsTab() {
@@ -306,11 +306,107 @@ function renderStatsTab() {
   const subTabsHTML = `
     <div class="seg mb-2">
       <button class="seg-btn ${f.subTab === "overview" ? "active-em" : ""}" onclick="ui.stats.subTab='overview'; render();">Overview</button>
+      <button class="seg-btn ${f.subTab === "coach" ? "active-em" : ""}" onclick="ui.stats.subTab='coach'; render();">Coach</button>
       <button class="seg-btn ${f.subTab === "trends" ? "active-em" : ""}" onclick="ui.stats.subTab='trends'; render();">Trends</button>
       <button class="seg-btn ${f.subTab === "h2h" ? "active-em" : ""}" onclick="ui.stats.subTab='h2h'; render();">H2H</button>
-      <button class="seg-btn ${f.subTab === "heatmap" ? "active-em" : ""}" onclick="ui.stats.subTab='heatmap'; render();">Heatmap</button>
+      <button class="seg-btn ${f.subTab === "heatmap" ? "active-em" : ""}" onclick="ui.stats.subTab='heatmap'; render();">Heat</button>
     </div>
   `;
+
+  if (f.subTab === "coach" && typeof analyzeCheckoutWeaknesses === "function") {
+    const pid = f.playerId === "all" ? (state.players[0]?.id || "all") : f.playerId;
+    const weak = analyzeCheckoutWeaknesses(pid);
+    const clutch = computeClutchAnalytics(pid);
+    const badges = computePlayerBadges(pid);
+    const streak = computeActivityStreakDays(pid);
+    const unlockedCount = badges.filter(b => b.unlocked).length;
+    const trainTarget = weak.weakestDouble ? weak.weakestDouble.label : "D16";
+
+    body.innerHTML = `
+      ${subTabsHTML}
+      <div class="card" style="padding:10px;">
+        <select class="select" onchange="ui.stats.playerId=this.value; render();">
+          ${state.players.map(p => `<option value="${p.id}" ${pid === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}
+        </select>
+      </div>
+      <div class="tab-grid">
+        <div class="card">
+          <div class="card-title"><span>Checkout Weakness Coach</span><span class="pill pill-am">AI Drill</span></div>
+          ${weak.weakestDouble ? `
+            <div class="text-sm mb-2">
+              Weakest double: <strong style="color:var(--crimson-text);">${esc(weak.weakestDouble.label)} (${weak.weakestDouble.pct.toFixed(0)}%, ${weak.weakestDouble.hits}/${weak.weakestDouble.att})</strong>
+              ${weak.strongestDouble ? `<br>Strongest: <strong style="color:var(--accent);">${esc(weak.strongestDouble.label)} (${weak.strongestDouble.pct.toFixed(0)}%)</strong>` : ""}
+            </div>
+          ` : `<div class="text-xs muted mb-2">Play matches using Dart-by-Dart or Board mode to track exact double hit rates.</div>`}
+          ${weak.bogeyBand ? `<div class="text-xs muted mb-2">Bogey finish zone: <strong style="color:var(--amber-text);">${weak.bogeyBand.key} (${weak.bogeyBand.pct.toFixed(0)}% CO)</strong></div>` : ""}
+          <div class="grid-3 mb-2">
+            ${weak.bands.filter(b => b.att > 0).slice(0, 3).map(b => `
+              <div class="kpi-card" style="text-align:center;">
+                <div class="kpi-lbl">${b.key}</div>
+                <div class="fw-black num" style="font-size:17px;color:${b.pct < 25 ? "var(--crimson-text)" : "var(--accent)"};">${b.pct.toFixed(0)}%</div>
+                <div class="text-xs muted num">${b.hits}/${b.att}</div>
+              </div>
+            `).join("")}
+          </div>
+          <div class="grid-2">
+            <button class="btn btn-sm btn-primary" onclick="launchWeaknessDrill('${pid}','${esc(trainTarget)}')">Train ${esc(trainTarget)}</button>
+            <button class="btn btn-sm" onclick="launchWeaknessDrill('${pid}','c121')">121 Checkouts</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>Clutch &amp; Pressure Analytics</span><span class="pill pill-sky">Pro</span></div>
+          <div class="kpi-grid" style="margin-bottom:0;">
+            <div class="kpi-card">
+              <div class="kpi-lbl">Deciding Legs</div>
+              <div class="kpi-val num" style="color:var(--accent);">${clutch.deciderPct !== null ? clutch.deciderPct.toFixed(0) + "%" : "—"}</div>
+              <div class="kpi-sub num">${clutch.decidersWon}/${clutch.decidersPlayed} won</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-lbl">Last-Dart CO%</div>
+              <div class="kpi-val num" style="color:var(--amber-text);">${clutch.lastDartPct !== null ? clutch.lastDartPct.toFixed(0) + "%" : "—"}</div>
+              <div class="kpi-sub num">${clutch.lastDartHits}/${clutch.lastDartAtt} on dart 3</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-lbl">F9 → Rest Drop</div>
+              <div class="kpi-val num" style="color:${clutch.dropoff !== null && clutch.dropoff >= 0 ? "var(--accent)" : "var(--crimson-text)"};">${clutch.dropoff !== null ? (clutch.dropoff >= 0 ? "+" : "") + clutch.dropoff.toFixed(1) : "—"}</div>
+              <div class="kpi-sub num">${clutch.f9Avg.toFixed(1)} → ${clutch.restAvg.toFixed(1)}</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-lbl">Under Pressure</div>
+              <div class="kpi-val num" style="color:${clutch.pressureDiff !== null && clutch.pressureDiff >= 0 ? "var(--accent)" : "var(--amber-text)"};">${clutch.pressAvg ? clutch.pressAvg.toFixed(1) : "—"}</div>
+              <div class="kpi-sub num">vs ${clutch.calmAvg.toFixed(1)} calm</div>
+            </div>
+          </div>
+          ${clutch.clutchLegsDiff !== null ? `
+            <div class="text-xs muted mt-2 num">Expected Legs: <strong>${clutch.expectedLegs.toFixed(1)}</strong> · Actual: <strong>${clutch.actualLegsWon}</strong> (<strong style="color:${clutch.clutchLegsDiff >= 0 ? "var(--accent)" : "var(--crimson-text)"};">${clutch.clutchLegsDiff >= 0 ? "+" : ""}${clutch.clutchLegsDiff.toFixed(1)} clutch</strong>)</div>
+          ` : ""}
+        </div>
+
+        <div class="card tab-span-2">
+          <div class="card-title">
+            <span>Career Badges &amp; Streaks</span>
+            <span class="pill pill-em num">${unlockedCount}/${badges.length} · 🔥 ${streak.current}d streak (best ${streak.best}d)</span>
+          </div>
+          <div class="card-grid-2">
+            ${badges.map(b => `
+              <div class="order-item" style="opacity:${b.unlocked ? "1" : "0.42"}; border-left:3px solid ${b.unlocked ? "var(--accent)" : "var(--border)"};">
+                <div class="row">
+                  <span style="font-size:20px;">${b.icon}</span>
+                  <div>
+                    <div class="fw-bold text-sm">${esc(b.name)}</div>
+                    <div class="text-xs muted">${esc(b.desc)}</div>
+                  </div>
+                </div>
+                <span class="pill ${b.unlocked ? "pill-em" : ""}">${b.unlocked ? "Unlocked" : "Locked"}</span>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      </div>
+    `;
+    return;
+  }
 
   if (f.subTab === "h2h") {
     if (!f.h2hP1 && state.players[0]) f.h2hP1 = state.players[0].id;

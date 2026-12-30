@@ -259,6 +259,19 @@ function triggerAppInstall() {
     initBackButtonNavigation();
     if (typeof initAccountSystem === "function") initAccountSystem();
     render();
+    const linkParam = (params.get("link") || "").trim();
+    if (linkParam && typeof openIncomingLinkParamSheet === "function") {
+      try {
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.searchParams.delete("link");
+        history.replaceState(null, "", cleanUrl.toString());
+      } catch (_) {}
+      setTimeout(() => openIncomingLinkParamSheet(linkParam), 250);
+    }
+    const onlineRoomParam = (params.get("online") || "").trim();
+    if (onlineRoomParam && typeof openOnlineMatchSheet === "function") {
+      setTimeout(() => openOnlineMatchSheet(onlineRoomParam), 250);
+    }
     if (getActiveMatch()) {
       scheduleBotThrowIfNeeded();
     }

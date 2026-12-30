@@ -106,7 +106,8 @@ function defaultState() {
     savedCricketMatches: [],
     completedCricketMatches: [],
     tournaments: [],
-    practiceHistory: []
+    practiceHistory: [],
+    koth: null
   };
 }
 
@@ -125,7 +126,8 @@ function loadState() {
         savedCricketMatches: Array.isArray(parsed.savedCricketMatches) ? parsed.savedCricketMatches : [],
         completedCricketMatches: Array.isArray(parsed.completedCricketMatches) ? parsed.completedCricketMatches : [],
         tournaments: Array.isArray(parsed.tournaments) ? parsed.tournaments : [],
-        practiceHistory: Array.isArray(parsed.practiceHistory) ? parsed.practiceHistory : []
+        practiceHistory: Array.isArray(parsed.practiceHistory) ? parsed.practiceHistory : [],
+        koth: parsed.koth && typeof parsed.koth === "object" ? parsed.koth : null
       };
     }
   } catch (e) {
@@ -187,7 +189,10 @@ const ui = {
     customScore: 301,
     selectedPlayers: [state.players[0]?.id, state.players[1]?.id].filter(Boolean),
     useBot: false,
+    botMode: "fixed", // fixed | adaptive | ghost
     botAvg: 65,
+    ghostMatchId: "",
+    ghostPlayerId: "",
     inMode: "straight",
     outMode: "double",
     formatType: "firstTo", // firstTo | bestOf
@@ -297,6 +302,20 @@ const ui = {
 
 function getPlayer(id) {
   if (typeof id === "string" && id.startsWith("bot_")) {
+    if (id === "bot_adaptive") {
+      return {
+        id,
+        name: "Adaptive Bot",
+        color: "#9c85ff",
+        flag: "",
+        seed: "",
+        isBot: true,
+        isAdaptiveBot: true,
+        botAvg: 60,
+        favDouble: "D16",
+        customCheckouts: {}
+      };
+    }
     const avg = parseInt(id.slice(4), 10) || 65;
     return {
       id,
@@ -307,6 +326,27 @@ function getPlayer(id) {
       isBot: true,
       botAvg: avg,
       favDouble: "D16",
+      customCheckouts: {}
+    };
+  }
+  if (typeof id === "string" && id.startsWith("ghost::")) {
+    const parts = id.split("::");
+    const gMatchId = parts[1] || "";
+    const gPlayerId = parts[2] || "";
+    const orig = state.players.find(p => p.id === gPlayerId)
+      || (state.archivedPlayers || []).find(p => p.id === gPlayerId);
+    const origName = orig ? orig.name : "Ghost";
+    return {
+      id,
+      name: `Ghost · ${origName}`,
+      color: "#9c85ff",
+      flag: "👻",
+      seed: "",
+      isBot: true,
+      isGhost: true,
+      ghostMatchId: gMatchId,
+      ghostPlayerId: gPlayerId,
+      favDouble: orig?.favDouble || "D16",
       customCheckouts: {}
     };
   }

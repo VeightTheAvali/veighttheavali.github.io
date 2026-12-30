@@ -162,6 +162,10 @@ async function ensureMyGlobalEloProfile(db, profile) {
   const ref = db.ref(`globalElo/${profile.uid}`);
   const snap = await ref.once("value");
   const cur = snap.val() || {};
+  const sp = typeof getSelfPlayer === "function" ? getSelfPlayer() : null;
+  const myBadges = sp && typeof computePlayerBadges === "function"
+    ? computePlayerBadges(sp.id).filter(b => b.unlocked).map(b => b.icon)
+    : (Array.isArray(cur.badges) ? cur.badges : []);
   await ref.set({
     uid: profile.uid,
     handle: profile.handle || cur.handle || "",
@@ -174,6 +178,8 @@ async function ensureMyGlobalEloProfile(db, profile) {
     wins: cur.wins || 0,
     lastDelta: cur.lastDelta || 0,
     lastMatchId: cur.lastMatchId || "",
+    history: Array.isArray(cur.history) ? cur.history : [],
+    badges: myBadges,
     updatedAt: Date.now()
   });
 }
@@ -223,6 +229,11 @@ async function processGlobalEloSubmission(entry) {
   const pB = m.players[1];
   const winnerUid = step.aWon ? entry.uidA : entry.uidB;
 
+  const prevHistA = Array.isArray(gA.history) ? gA.history.slice(-39) : [];
+  const prevHistB = Array.isArray(gB.history) ? gB.history.slice(-39) : [];
+  prevHistA.push({ matchId: m.id, ts: m.completedAt || now, rating: step.afterA, delta: step.deltaA });
+  prevHistB.push({ matchId: m.id, ts: m.completedAt || now, rating: step.afterB, delta: step.deltaB });
+
   const nextA = {
     uid: entry.uidA,
     handle: pubA.handle || gA.handle || entry.handleA || "",
@@ -235,6 +246,8 @@ async function processGlobalEloSubmission(entry) {
     wins: (gA.wins || 0) + (step.aWon ? 1 : 0),
     lastDelta: step.deltaA,
     lastMatchId: m.id,
+    lastOnlineRoom: m.meta?.onlineRoom || "",
+    history: prevHistA,
     updatedAt: now
   };
 
@@ -250,6 +263,8 @@ async function processGlobalEloSubmission(entry) {
     wins: (gB.wins || 0) + (!step.aWon ? 1 : 0),
     lastDelta: step.deltaB,
     lastMatchId: m.id,
+    lastOnlineRoom: m.meta?.onlineRoom || "",
+    history: prevHistB,
     updatedAt: now
   };
 
@@ -267,6 +282,7 @@ async function processGlobalEloSubmission(entry) {
     p2After: step.afterB,
     p2Delta: step.deltaB,
     matchType: m.matchType || "casual",
+    onlineRoomCode: m.meta?.onlineRoom || "",
     legsA: step.legsA,
     legsB: step.legsB
   };
@@ -284,6 +300,30 @@ async function processGlobalEloSubmission(entry) {
       [pB.id]: { before: step.beforeB, after: step.afterB, delta: step.deltaB }
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+
+  // Live-update Match Complete Elo strip if still open
+  const stripEl = document.getElementById("match-complete-elo-strip");
+  if (stripEl && stripEl.dataset.matchId === m.id) {
+    const provA = nextA.matches < ELO_PROVISIONAL_MATCHES;
+    const provB = nextB.matches < ELO_PROVISIONAL_MATCHES;
+    stripEl.innerHTML = `
+      <div class="card-title" style="margin-bottom:6px;"><span>Global Elo Rating</span><span class="pill pill-em">Official</span></div>
+      <div class="grid-2 num">
+        <div class="kpi-card" style="padding:7px 9px;">
+          <div class="text-xs fw-bold" style="color:${nextA.color}; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(nextA.name)}</div>
+          <div class="row-between mt-1">
+            ${provA ? `<span class="pill">Unranked</span><span class="text-xs muted">${nextA.matches}/${ELO_PROVISIONAL_MATCHES}</span>` : `<span class="fw-black" style="font-size:17px; font-family:var(--font-display);">${step.beforeA} → ${step.afterA}</span>${formatEloDeltaBadge(step.deltaA)}`}
+          </div>
+        </div>
+        <div class="kpi-card" style="padding:7px 9px;">
+          <div class="text-xs fw-bold" style="color:${nextB.color}; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(nextB.name)}</div>
+          <div class="row-between mt-1">
+            ${provB ? `<span class="pill">Unranked</span><span class="text-xs muted">${nextB.matches}/${ELO_PROVISIONAL_MATCHES}</span>` : `<span class="fw-black" style="font-size:17px; font-family:var(--font-display);">${step.beforeB} → ${step.afterB}</span>${formatEloDeltaBadge(step.deltaB)}`}
+          </div>
+        </div>
+      </div>
+    `;
   }
 
   const fmtD = (d) => `${d > 0 ? "+" : ""}${d}`;
@@ -374,14 +414,20 @@ function remapPlayerIdEverywhere(oldId, newId) {
   (state.savedCricketMatches || []).forEach(m => remapPlayerIdInCricketMatch(m, oldId, newId));
   (state.completedCricketMatches || []).forEach(m => remapPlayerIdInCricketMatch(m, oldId, newId));
   (state.practiceHistory || []).forEach(h => { if (h.playerId === oldId) h.playerId = newId; });
+  const remapFx = (fx) => {
+    if (!fx) return;
+    if (fx.p1 === oldId) fx.p1 = newId;
+    if (fx.p2 === oldId) fx.p2 = newId;
+    if (fx.winnerId === oldId) fx.winnerId = newId;
+  };
   (state.tournaments || []).forEach(t => {
     if (Array.isArray(t.playerIds)) t.playerIds = t.playerIds.map(id => id === oldId ? newId : id);
     if (t.winnerId === oldId) t.winnerId = newId;
-    (t.fixtures || []).forEach(fx => {
-      if (fx.p1 === oldId) fx.p1 = newId;
-      if (fx.p2 === oldId) fx.p2 = newId;
-      if (fx.winnerId === oldId) fx.winnerId = newId;
-    });
+    (t.fixtures || []).forEach(remapFx);
+    (t.rounds || []).forEach(rnd => (rnd || []).forEach(remapFx));
+    (t.wb || []).forEach(rnd => (rnd || []).forEach(remapFx));
+    (t.lb || []).forEach(rnd => (rnd || []).forEach(remapFx));
+    (t.gf || []).forEach(rnd => (rnd || []).forEach(remapFx));
   });
   if (Array.isArray(ui.setup.selectedPlayers)) {
     ui.setup.selectedPlayers = [...new Set(ui.setup.selectedPlayers.map(id => id === oldId ? newId : id))];
@@ -696,6 +742,7 @@ async function linkPlayerToOfficialAccount(playerId, rawHandle, pullAppearance =
       }
       saveState();
       toast(`Linked ${p.name} to @${pub.handle}`, "em");
+      syncPastMatchesToLinkedFriend(p.id, false);
       closeSheet();
       render();
       return;
@@ -777,11 +824,50 @@ async function finalizeApprovedPendingPlayer(p) {
     p.updatedAt = Date.now();
     saveState();
     toast(`@${p.linkedHandle} confirmed your link request!`, "em");
+    syncPastMatchesToLinkedFriend(p.id, false);
     watchPendingLinkApprovals();
     render();
   } catch (err) {
     console.error("Failed to finalize approved link:", err);
   }
+}
+
+async function syncPastMatchesToLinkedFriend(playerId, manual = false) {
+  if (!isSignedInAccount()) {
+    if (manual) toast("Sign in first to sync matches", "am");
+    return;
+  }
+  const p = state.players.find(x => x.id === playerId);
+  if (!p || !p.linkedUid || p.linkedUid === ui.account.user.uid) return;
+
+  const x01Past = (state.completedMatches || [])
+    .filter(m => Array.isArray(m.players) && m.players.some(pl => pl.id === playerId))
+    .slice()
+    .sort((a, b) => (a.completedAt || a.createdAt || 0) - (b.completedAt || b.createdAt || 0));
+
+  const crkPast = (state.completedCricketMatches || [])
+    .filter(m => Array.isArray(m.players) && m.players.some(pl => pl.id === playerId))
+    .slice()
+    .sort((a, b) => (a.completedAt || a.createdAt || 0) - (b.completedAt || b.createdAt || 0));
+
+  const total = x01Past.length + crkPast.length;
+  if (!total) {
+    if (manual) toast(`No past completed matches found for ${p.name}`, "am");
+    return;
+  }
+
+  for (const m of x01Past) {
+    await deliverSharedMatchToLinkedFriends(m, "x01");
+    queueGlobalEloForMatch(m);
+  }
+  for (const m of crkPast) {
+    await deliverSharedMatchToLinkedFriends(m, "cricket");
+  }
+  await flushPendingFriendMatches();
+  await flushPendingGlobalElo();
+
+  toast(`Synced ${total} past match${total === 1 ? "" : "es"} to @${p.linkedHandle || p.name}`, "em");
+  render();
 }
 
 async function checkPendingLinkStatus(playerId, silent = false) {
@@ -1165,6 +1251,7 @@ function startInboxListener(db, userId) {
    AUTH LIFECYCLE (BOOTSTRAP, SIGN IN, SIGN UP, GOOGLE, SIGN OUT)
    ============================================================================ */
 async function onSignedInUser(fbUser) {
+  if (typeof cloudReady !== "undefined") cloudReady = null;
   const { db } = await ensureFirebaseApp();
   const uid = fbUser.uid;
 
@@ -1418,7 +1505,8 @@ async function saveAccountHandle() {
     if (sp) sp.linkedHandle = finalHandle;
     await Promise.all([
       db.ref(`users/${uid}/profile`).set(ui.account.profile),
-      db.ref(`publicProfiles/${uid}`).set(buildPublicProfile(ui.account.profile))
+      db.ref(`publicProfiles/${uid}`).set(buildPublicProfile(ui.account.profile)),
+      ensureMyGlobalEloProfile(db, ui.account.profile)
     ]);
     saveState();
     toast(`Handle updated to @${finalHandle}`, "em");
@@ -1574,10 +1662,11 @@ function openAccountSheet() {
         ${a.error ? `<div class="text-xs mt-1" style="color:var(--crimson-text);">${esc(a.error)}</div>` : ""}
         <div class="divider"></div>
         <label class="field-label">Your Handle (friends use this to link matches to you)</label>
-        <div class="row" style="gap:6px;">
+        <div class="row mb-2" style="gap:6px;">
           <input class="input" id="acc-edit-handle" value="${esc(p.handle || "")}" placeholder="yourhandle" maxlength="20">
           <button class="btn btn-sm" onclick="saveAccountHandle()">Save</button>
         </div>
+        ${p.handle ? `<button class="btn btn-xs btn-ghost btn-block" onclick="openMyLinkQRSheet()">Show Friend Link QR Code (@${esc(p.handle)})</button>` : ""}
       </div>
 
       <div class="card">
@@ -1672,7 +1761,7 @@ function openAccountSheet() {
       <button class="seg-btn ${isSignup ? "active-em" : ""}" onclick="ui.account.authMode='signup'; ui.account.error=''; openAccountSheet();">Create Account</button>
     </div>
 
-    <div class="card">
+    <form class="card" onsubmit="event.preventDefault(); submitEmailAuth('${isSignup ? "signup" : "signin"}');">
       ${isSignup ? `
         <div class="grid-2 mb-2">
           <div>
@@ -1690,15 +1779,15 @@ function openAccountSheet() {
       <label class="field-label">Password</label>
       <input class="input mb-2" id="acc-pass" type="password" placeholder="${isSignup ? "At least 6 characters" : "Password"}" autocomplete="${isSignup ? "new-password" : "current-password"}">
       ${a.error ? `<div class="text-xs mb-2" style="color:var(--crimson-text);">${esc(a.error)}</div>` : ""}
-      <button class="btn btn-primary btn-block mb-2" onclick="submitEmailAuth('${isSignup ? "signup" : "signin"}')" ${a.busy ? "disabled" : ""}>
+      <button type="submit" class="btn btn-primary btn-block mb-2" ${a.busy ? "disabled" : ""}>
         ${a.busy ? "Please wait…" : (isSignup ? "Create Official Account" : "Sign In with Email")}
       </button>
-      ${!isSignup ? `<button class="btn btn-xs btn-ghost btn-block mb-2" onclick="sendAccountPasswordReset()">Forgot password?</button>` : ""}
+      ${!isSignup ? `<button type="button" class="btn btn-xs btn-ghost btn-block mb-2" onclick="sendAccountPasswordReset()">Forgot password?</button>` : ""}
       <div class="divider"></div>
-      <button class="btn btn-block" onclick="signInWithGoogleAccount()" ${a.busy ? "disabled" : ""}>
+      <button type="button" class="btn btn-block" onclick="signInWithGoogleAccount()" ${a.busy ? "disabled" : ""}>
         Continue with Google
       </button>
-    </div>
+    </form>
   `);
 }
 
@@ -1766,6 +1855,7 @@ function openLinkGuestSheet(playerId) {
             ? "This player is linked to your official account. Matches and practice sessions sync automatically."
             : `Confirmed link with <strong>@${esc(p.linkedHandle || "")}</strong>. Completed X01 &amp; Cricket matches played on this device automatically sync to their official account.`}
         </div>
+        ${!isSelf ? `<button class="btn btn-sm btn-primary btn-block mb-2" onclick="syncPastMatchesToLinkedFriend('${p.id}', true)">${uiIcon("cloud", 14)} Sync Past Matches to @${esc(p.linkedHandle || "friend")}</button>` : ""}
         <div class="grid-2">
           <button class="btn btn-sm" onclick="refreshLinkedPlayerProfile('${p.id}')">Refresh Profile</button>
           <button class="btn btn-sm btn-danger" onclick="unlinkPlayerFromOfficialAccount('${p.id}')">Unlink</button>
@@ -1799,17 +1889,85 @@ function openLinkGuestSheet(playerId) {
           </div>
           <button class="btn btn-primary btn-block" onclick="openAccountSheet()">${uiIcon("user", 14)} Sign In First</button>
         ` : `
-          <label class="field-label">Friend's Handle</label>
-          <input class="input mb-2" id="link-handle-input" placeholder="@handle" maxlength="21">
-          <label class="row text-xs muted mb-2" style="cursor:pointer;">
-            <input type="checkbox" id="link-pull-profile" checked style="accent-color:var(--accent);">
-            <span>Update name, color, flag &amp; fav double once confirmed</span>
-          </label>
-          <button class="btn btn-primary btn-block" onclick="linkPlayerToOfficialAccount('${p.id}', document.getElementById('link-handle-input').value, document.getElementById('link-pull-profile').checked)">
-            ${uiIcon("link", 14)} Send Link Request
-          </button>
+          <form onsubmit="event.preventDefault(); linkPlayerToOfficialAccount('${p.id}', document.getElementById('link-handle-input').value, document.getElementById('link-pull-profile').checked);">
+            <label class="field-label">Friend's Handle</label>
+            <input class="input mb-2" id="link-handle-input" placeholder="@handle" maxlength="21">
+            <label class="row text-xs muted mb-2" style="cursor:pointer;">
+              <input type="checkbox" id="link-pull-profile" checked style="accent-color:var(--accent);">
+              <span>Update name, color, flag &amp; fav double once confirmed</span>
+            </label>
+            <button type="submit" class="btn btn-primary btn-block">
+              ${uiIcon("link", 14)} Send Link Request
+            </button>
+          </form>
         `}
       </div>
     `}
+  `);
+}
+
+function buildMyLinkShareUrl(handle) {
+  try {
+    const u = new URL("index.html", window.location.href);
+    u.search = "";
+    u.hash = "";
+    u.searchParams.set("link", cleanHandle(handle));
+    return u.toString();
+  } catch (_) {
+    return `https://www.veight.dev/dartscorer/?link=${encodeURIComponent(cleanHandle(handle))}`;
+  }
+}
+
+function openMyLinkQRSheet() {
+  if (!isSignedInAccount() || !ui.account.profile?.handle) return;
+  accountSheetOpen = false;
+  const handle = ui.account.profile.handle;
+  const url = buildMyLinkShareUrl(handle);
+  let qrSvg = "";
+  try {
+    if (typeof qrcode === "function") {
+      const qr = qrcode(0, "M");
+      qr.addData(url);
+      qr.make();
+      qrSvg = qr.createSvgTag({ cellSize: 4, margin: 2 });
+    }
+  } catch (_) {}
+
+  openSheet(`
+    <div class="sheet-title">
+      <span>${uiIcon("link", 16)} Friend Link QR (@${esc(handle)})</span>
+      <button class="icon-btn" onclick="openAccountSheet()">${uiIcon("close", 15)}</button>
+    </div>
+    <div class="card" style="text-align:center;">
+      <div class="text-xs muted mb-2">Have a friend scan this QR code at the oche to send you a link request for their guest player slot.</div>
+      ${qrSvg ? `<div class="tv-qr-box">${qrSvg}</div>` : `<div class="pill pill-em mb-2">@${esc(handle)}</div>`}
+      <div class="tv-url-row mt-2">
+        <input class="input" id="my-link-url" value="${esc(url)}" readonly>
+        <button class="btn btn-xs btn-primary" onclick="navigator.clipboard?.writeText(document.getElementById('my-link-url').value).then(()=>toast('Link copied','em')).catch(()=>toast('Copy failed','am'))">${uiIcon("copy", 12)} Copy</button>
+      </div>
+    </div>
+    <button class="btn btn-sm btn-ghost btn-block" onclick="openAccountSheet()">← Back to Account</button>
+  `);
+}
+
+function openIncomingLinkParamSheet(rawHandle) {
+  const handle = cleanHandle(rawHandle);
+  if (handle.length < 3) return;
+  const guests = (state.players || []).filter(p => !p.linkedUid && !p.pendingLinkUid);
+  openSheet(`
+    <div class="sheet-title">
+      <span>${uiIcon("link", 16)} Link @${esc(handle)}</span>
+      <button class="icon-btn" onclick="closeSheet()">${uiIcon("close", 15)}</button>
+    </div>
+    <div class="text-xs muted mb-2">Pick which local guest player on your device should be linked to <strong>@${esc(handle)}</strong> (they will confirm it in their Account):</div>
+    ${guests.length ? guests.map(p => `
+      <div class="order-item" style="border-left:3px solid ${p.color}; cursor:pointer;" onclick="linkPlayerToOfficialAccount('${p.id}', '${esc(handle)}', true)">
+        <div class="row"><span class="dot" style="background:${p.color};"></span><span class="fw-bold text-sm">${esc(p.name)}</span></div>
+        <span class="pill pill-em">Send Request</span>
+      </div>
+    `).join("") : `
+      <div class="card text-xs muted">All players on this device are already linked. Create a new player first, then link @${esc(handle)}.</div>
+    `}
+    <button class="btn btn-xs btn-ghost btn-block mt-1" onclick="closeSheet()">Cancel</button>
   `);
 }

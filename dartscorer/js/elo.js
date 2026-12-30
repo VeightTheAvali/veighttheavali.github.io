@@ -35,7 +35,7 @@ function isRatedEloMatch(m) {
   const [pA, pB] = m.players;
   if (m.winnerId !== pA.id && m.winnerId !== pB.id) return false;
   for (const p of m.players) {
-    if (String(p.id).startsWith("bot_")) return false;
+    if (String(p.id).startsWith("bot_") || String(p.id).startsWith("ghost::")) return false;
     if (Array.isArray(p.memberIds) && p.memberIds.length) return false;
     if (getPlayer(p.id).isTeam) return false;
   }
@@ -273,6 +273,9 @@ function getPlayerElo(pid) {
       const rating = typeof g.rating === "number" ? g.rating : ELO_START;
       const matches = g.matches || 0;
       const provisional = matches < ELO_PROVISIONAL_MATCHES;
+      const gHistory = Array.isArray(g.history) && g.history.length
+        ? g.history
+        : (matches > 0 ? [{ matchId: g.lastMatchId || "", ts: g.updatedAt || Date.now(), rating, delta: g.lastDelta || 0 }] : []);
       return {
         id: pid,
         uid: pInfo.linkedUid,
@@ -284,7 +287,7 @@ function getPlayerElo(pid) {
         provisional,
         rank: found ? found.rank : null,
         tier: getEloTier(rating, provisional),
-        history: localRec.history || [],
+        history: gHistory,
         isGlobal: true
       };
     }
