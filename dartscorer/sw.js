@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "ochepro-offline-v18";
+const CACHE_NAME = "ochepro-offline-v19";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
@@ -90,19 +90,16 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Stale-while-revalidate for local static assets (CSS/JS/icons)
+  // Network-first for all local assets so deploys land immediately, falling back to cache offline
   event.respondWith(
-    caches.match(req).then((cached) => {
-      const fetchPromise = fetch(req)
-        .then((res) => {
-          if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(req, copy));
-          }
-          return res;
-        })
-        .catch(() => null);
-      return cached || fetchPromise;
-    })
+    fetch(req)
+      .then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(req, copy));
+        }
+        return res;
+      })
+      .catch(() => caches.match(req))
   );
 });

@@ -313,7 +313,18 @@ function renderStatsTab() {
     </div>
   `;
 
-  if (f.subTab === "coach" && typeof analyzeCheckoutWeaknesses === "function") {
+  if (f.subTab === "coach") {
+    if (typeof analyzeCheckoutWeaknesses !== "function") {
+      body.innerHTML = `
+        ${subTabsHTML}
+        <div class="card" style="text-align:center; padding:22px 14px;">
+          <div class="fw-bold mb-1">Updating Coach module…</div>
+          <div class="text-xs muted mb-2">Your browser loaded a cached page without the new Coach script. Reload once to finish updating.</div>
+          <button class="btn btn-sm btn-primary" onclick="location.reload()">Reload Now</button>
+        </div>
+      `;
+      return;
+    }
     const pid = f.playerId === "all" ? (state.players[0]?.id || "all") : f.playerId;
     const weak = analyzeCheckoutWeaknesses(pid);
     const clutch = computeClutchAnalytics(pid);
