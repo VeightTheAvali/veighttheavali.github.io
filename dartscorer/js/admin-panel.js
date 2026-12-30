@@ -147,9 +147,15 @@ async function adminExecuteSeasonReset(seasonName, mode, awardChamp) {
     const { db } = await ensureFirebaseApp();
     const curElo = adminState.data.globalElo || {};
     const curMatches = adminState.data.globalEloMatches || {};
+    const provTarget = getProvisionalTarget();
     const standings = Object.values(curElo)
       .filter(r => r && r.uid)
-      .sort((a, b) => (b.rating || 1000) - (a.rating || 1000) || (b.matches || 0) - (a.matches || 0))
+      .sort((a, b) => {
+        const ra = (a.matches || 0) >= provTarget ? 1 : 0;
+        const rb = (b.matches || 0) >= provTarget ? 1 : 0;
+        if (ra !== rb) return rb - ra;
+        return (b.rating || 1000) - (a.rating || 1000) || (b.matches || 0) - (a.matches || 0);
+      })
       .map((r, i) => ({
         rank: i + 1,
         uid: r.uid,
@@ -160,7 +166,7 @@ async function adminExecuteSeasonReset(seasonName, mode, awardChamp) {
         peak: r.peak || r.rating || ELO_START,
         matches: r.matches || 0,
         wins: r.wins || 0,
-        tierName: getEloTier(r.rating || ELO_START, (r.matches || 0) < ELO_PROVISIONAL_MATCHES).name
+        tierName: getEloTier(r.rating || ELO_START, (r.matches || 0) < provTarget).name
       }));
 
     const seasonId = "s_" + Date.now();
@@ -172,7 +178,7 @@ async function adminExecuteSeasonReset(seasonName, mode, awardChamp) {
       standings
     });
 
-    const champUid = awardChamp && standings.find(s => s.matches >= ELO_PROVISIONAL_MATCHES)?.uid;
+    const champUid = awardChamp && standings.find(s => s.matches >= provTarget)?.uid;
     const updates = {};
     Object.values(curElo).forEach(r => {
       if (!r || !r.uid) return;

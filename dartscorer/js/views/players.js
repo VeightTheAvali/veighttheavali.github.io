@@ -40,7 +40,7 @@ function renderPlayersTab() {
                 <div class="row-between">
                   <div class="row" style="min-width:0;">
                     <span class="pill num" style="padding:2px 6px;">${r.rank ? "#" + r.rank : "—"}</span>
-                    <span class="dot" style="width:11px;height:11px;background:${r.color || "#71e3ed"};"></span>
+                    ${typeof renderAvatarDot === "function" ? renderAvatarDot(r, 28) : `<span class="dot" style="width:11px;height:11px;background:${r.color || "#71e3ed"};"></span>`}
                     <div style="min-width:0;">
                       <div class="fw-bold" style="font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${r.flag ? `<span style="margin-right:4px;">${esc(r.flag)}</span>` : ""}${esc(r.name || "Player")}${isMe ? `<span class="pill pill-em" style="padding:1px 6px;margin-left:5px;">YOU</span>` : ""}${allBadges.length ? `<span style="margin-left:5px;font-size:12px;">${allBadges.slice(0, 5).join("")}</span>` : ""}</div>
                       <div class="text-xs muted num">${r.handle ? "@" + esc(r.handle) + " · " : ""}${r.matches} rated · ${r.wins} wins</div>
@@ -107,7 +107,7 @@ function renderPlayersTab() {
             <div class="row-between">
               <div class="row" style="min-width:0;">
                 <span class="pill num" style="padding:2px 6px;">${elo.rank ? "#" + elo.rank : "—"}</span>
-                <span class="dot" style="width:11px;height:11px;background:${p.color};"></span>
+                ${typeof renderAvatarDot === "function" ? renderAvatarDot(p, 26) : `<span class="dot" style="width:11px;height:11px;background:${p.color};"></span>`}
                 <div style="min-width:0;">
                   <div class="fw-bold" style="font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${p.seed ? `<span class="pill num" style="padding:1px 5px;margin-right:4px;">S${esc(p.seed)}</span>` : ""}${p.flag ? `<span style="margin-right:4px;">${esc(p.flag)}</span>` : ""}${esc(p.name)}${linkBadge}</div>
                   <div class="text-xs muted num">${played} matches · ${wins} wins${p.favDouble ? " · Fav " + esc(p.favDouble) : ""}${customCount ? ` · ${customCount} CO` : ""}</div>

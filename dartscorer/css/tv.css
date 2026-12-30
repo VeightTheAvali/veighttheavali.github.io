@@ -1523,3 +1523,124 @@ body.tv-mode.tv-clean-obs .tv-topbar {
   text-align: center;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8);
 }
+
+/* Multi-Board TV Wall */
+.tv-wall-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: clamp(10px, 1.4vw, 18px);
+  display: grid;
+  gap: clamp(10px, 1.2vw, 16px);
+}
+.tv-wall-grid.cols-1 { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+.tv-wall-grid.cols-2 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr; }
+.tv-wall-grid.cols-2x2 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+
+.tv-wall-tile {
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.tv-wall-tile-head {
+  padding: 9px 14px;
+  background: var(--surface-inset);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.tv-wall-tile-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.tv-wall-players {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  justify-content: center;
+}
+
+.tv-wall-prow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-inset);
+  border: 1.5px solid var(--border);
+  opacity: 0.72;
+}
+
+.tv-wall-prow.active {
+  opacity: 1;
+  border-color: var(--p-accent, var(--accent));
+  background: #141c28;
+}
+
+.tv-wall-pinfo {
+  min-width: 0;
+  flex: 1;
+}
+
+.tv-wall-pname {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-size: clamp(16px, 1.8vw, 24px);
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tv-wall-pmeta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: clamp(11px, 1vw, 13px);
+  color: var(--text-2);
+}
+
+.tv-wall-pscore-col {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.tv-wall-legs {
+  display: flex;
+  gap: 4px;
+}
+
+.tv-wall-score {
+  font-family: var(--font-display);
+  font-size: clamp(34px, 4.2vw, 62px);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  min-width: 3ch;
+  text-align: right;
+}
+
+.tv-wall-empty {
+  text-align: center;
+  padding: 16px;
+}

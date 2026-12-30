@@ -49,7 +49,7 @@ function renderActiveMatch() {
         <div class="sb-head">
           <div style="min-width:0;">
             <div class="sb-name">
-              <span class="dot" style="background:${info.color};"></span>
+              ${typeof renderAvatarDot === "function" ? renderAvatarDot(info, 22) : `<span class="dot" style="background:${info.color};"></span>`}
               <span>${esc(info.name)}</span>
               ${isStarter ? `<span class="starter-mark" title="Threw first"></span>` : ""}
               ${pl.breaks ? `<span class="brk-tag">B${pl.breaks}</span>` : ""}
@@ -278,7 +278,7 @@ function openExitMatchSheet() {
   openSheet(`
     <div class="sheet-title"><span>Exit Match</span><button class="icon-btn" onclick="closeSheet()">${uiIcon("close", 15)}</button></div>
     <div class="muted text-sm mb-2">Save this match to resume anytime later, or permanently abandon it.</div>
-    <button class="btn btn-primary btn-block mb-2" onclick="closeSheet(); cancelBotThrow(); ui.activeMatchId=null; ui.visitDarts=[]; ui.keypadBuf=''; ui.kbBuf=''; broadcastTVState(); render();">Save &amp; Exit to Menu</button>
+    <button class="btn btn-primary btn-block mb-2" onclick="closeSheet(); cancelBotThrow(); if(typeof stopOnlineMatchListener==='function') stopOnlineMatchListener(); ui.activeMatchId=null; ui.visitDarts=[]; ui.keypadBuf=''; ui.kbBuf=''; broadcastTVState(); render();">Save &amp; Exit to Menu</button>
     <button class="btn btn-danger btn-block" onclick="closeSheet(); confirmAbandonActiveMatch();">Abandon &amp; Delete Match</button>
   `);
 }
@@ -293,6 +293,7 @@ function confirmAbandonActiveMatch() {
     danger: true,
     onConfirm: () => {
       cancelBotThrow();
+      if (typeof stopOnlineMatchListener === "function") stopOnlineMatchListener();
       state.savedMatches = state.savedMatches.filter(x => x.id !== m.id);
       ui.activeMatchId = null;
       ui.visitDarts = [];
@@ -320,6 +321,7 @@ function openMatchOptionsSheet() {
     </div>
     <div class="divider"></div>
     <button class="btn btn-sm btn-block mb-2" onclick="closeSheet(); openTVSheet();">${uiIcon("tv", 14)} TV Display</button>
+    <button class="btn btn-sm btn-ghost btn-block mb-2" onclick="closeSheet(); openKeyboardShortcutsSheet();">${uiIcon("keyboard", 14)} Keyboard Shortcuts (?)</button>
     <button class="btn btn-sm btn-primary btn-block" onclick="closeSheet();">Done</button>
   `);
 }

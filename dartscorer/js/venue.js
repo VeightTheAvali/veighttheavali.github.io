@@ -1,0 +1,420 @@
+"use strict";
+
+/* ============================================================================
+   PUB / VENUE MODE & LOCAL VENUE LEADERBOARD
+   Firebase RTDB:
+     venues/{slug}/meta    -> { slug, name, tagline, accent, ownerUid, createdAt }
+     venues/{slug}/players -> { [playerKey]: { key, uid, handle, name, color, avatarDataUrl, avatarEmoji, rating, peak, matches, wins, lastDelta, updatedAt } }
+     venues/{slug}/matches -> { [matchId]: { id, p1Key, p1Name, p2Key, p2Name, winnerKey, legsA, legsB, startScore, completedAt } }
+   ============================================================================ */
+
+const VENUE_STORAGE_KEY = "ochepro_active_venue_v1";
+
+const venueState = {
+  slug: "",
+  meta: null,
+  players: {},
+  matches: {},
+  unsub: null,
+  sheetOpen: false
+};
+
+function cleanVenueSlug(raw) {
+  return String(raw || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 32);
+}
+
+function getActiveVenue() {
+  return venueState.slug && venueState.meta ? venueState.meta : null;
+}
+
+function openTVWallWindow(extraRooms = []) {
+  try {
+    const u = new URL("tv.html", window.location.href);
+    u.search = "";
+    u.searchParams.set("wall", "1");
+    const codes = [...extraRooms];
+    if (ui.tv?.wireless?.role === "phone" && ui.tv.wireless.roomCode && !codes.includes(ui.tv.wireless.roomCode)) {
+      codes.unshift(ui.tv.wireless.roomCode);
+    }
+    if (codes.length) u.searchParams.set("rooms", codes.slice(0, 4).join(","));
+    if (venueState.slug) u.searchParams.set("venue", venueState.slug);
+    window.open(u.toString(), "_blank", "noopener");
+  } catch (_) {
+    window.open("tv.html?wall=1", "_blank", "noopener");
+  }
+}
+
+function initVenueMode() {
+  try {
+    const saved = localStorage.getItem(VENUE_STORAGE_KEY);
+    if (saved) joinVenueBySlug(saved, true);
+  } catch (_) {}
+}
+
+function stopVenueListener() {
+  if (venueState.unsub) {
+    try { venueState.unsub(); } catch (_) {}
+    venueState.unsub = null;
+  }
+}
+
+async function joinVenueBySlug(rawSlug, silent = false) {
+  const slug = cleanVenueSlug(rawSlug);
+  if (slug.length < 3) {
+    if (!silent) toast("Enter a valid venue code (min 3 chars)", "am");
+    return false;
+  }
+  try {
+    const { db } = await ensureFirebaseApp();
+    const metaSnap = await db.ref(`venues/${slug}/meta`).once("value");
+    if (!metaSnap.exists()) {
+      if (!silent) toast(`Venue "${slug}" not found`, "cr");
+      return false;
+    }
+
+    stopVenueListener();
+    venueState.slug = slug;
+    venueState.meta = metaSnap.val();
+    try { localStorage.setItem(VENUE_STORAGE_KEY, slug); } catch (_) {}
+
+    // Apply venue branding to TV display automatically
+    if (venueState.meta?.name) {
+      ui.tv.branding = {
+        ...(ui.tv.branding || {}),
+        eventName: venueState.meta.name,
+        accent: venueState.meta.accent || "#e0b94d"
+      };
+    }
+
+    const ref = db.ref(`venues/${slug}`);
+    const fn = ref.on("value", snap => {
+      const val = snap.val() || {};
+      venueState.meta = val.meta || venueState.meta;
+      venueState.players = val.players && typeof val.players === "object" ? val.players : {};
+      venueState.matches = val.matches && typeof val.matches === "object" ? val.matches : {};
+      if (venueState.sheetOpen && document.querySelector("[data-venue-sheet='1']")) {
+        renderVenueSheet();
+      }
+      if (!ui.tv.isTVMode && !getActiveMatch()) renderDefaultHeader();
+    });
+    venueState.unsub = () => ref.off("value", fn);
+
+    if (!silent) toast(`Checked into ${venueState.meta.name}!`, "em");
+    if (venueState.sheetOpen) renderVenueSheet();
+    render();
+    return true;
+  } catch (err) {
+    if (!silent) toast(friendlyAuthError(err), "cr");
+    return false;
+  }
+}
+
+function leaveActiveVenue() {
+  stopVenueListener();
+  const prevName = venueState.meta?.name || "venue";
+  venueState.slug = "";
+  venueState.meta = null;
+  venueState.players = {};
+  venueState.matches = {};
+  try { localStorage.removeItem(VENUE_STORAGE_KEY); } catch (_) {}
+  toast(`Left ${prevName}`, "am");
+  if (venueState.sheetOpen) renderVenueSheet();
+  render();
+}
+
+async function createOrUpdateVenue(isEdit = false) {
+  if (!isSignedInAccount()) {
+    toast("Sign in to create or edit a venue", "am");
+    return;
+  }
+  const name = (document.getElementById("ven-name")?.value || "").trim();
+  const rawSlug = isEdit ? venueState.slug : (document.getElementById("ven-slug")?.value || name);
+  const slug = cleanVenueSlug(rawSlug);
+  const tagline = (document.getElementById("ven-tagline")?.value || "").trim();
+  const accent = (document.getElementById("ven-accent")?.value || "#e0b94d").trim();
+
+  if (!name || slug.length < 3) {
+    toast("Enter a venue name and code (min 3 chars)", "am");
+    return;
+  }
+  try {
+    const { db } = await ensureFirebaseApp();
+    const ref = db.ref(`venues/${slug}/meta`);
+    const existing = await ref.once("value");
+    const myUid = ui.account.user.uid;
+    if (existing.exists() && !isEdit && existing.val().ownerUid !== myUid && !(typeof isAdminAccount === "function" && isAdminAccount())) {
+      toast(`Venue code "${slug}" is already taken`, "cr");
+      return;
+    }
+    await ref.set({
+      slug,
+      name,
+      tagline,
+      accent,
+      ownerUid: existing.exists() ? existing.val().ownerUid : myUid,
+      createdAt: existing.exists() ? existing.val().createdAt : Date.now(),
+      updatedAt: Date.now()
+    });
+    toast(isEdit ? "Venue updated!" : `Venue "${name}" created!`, "em");
+    await joinVenueBySlug(slug, true);
+    renderVenueSheet();
+  } catch (err) {
+    toast(friendlyAuthError(err), "cr");
+  }
+}
+
+function venuePlayerKey(info) {
+  if (info.linkedUid) return "u_" + info.linkedUid;
+  const clean = String(info.name || "guest").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 24);
+  return "g_" + (clean || "player");
+}
+
+async function recordVenueMatchResult(completed) {
+  if (!venueState.slug || !venueState.meta) return;
+  if (!isSignedInAccount()) return;
+  if (!completed || completed.players?.length !== 2 || !completed.winnerId) return;
+  const pA = completed.players[0], pB = completed.players[1];
+  const infoA = getPlayer(pA.id), infoB = getPlayer(pB.id);
+  if (infoA.isBot || infoB.isBot || infoA.isTeam || infoB.isTeam) return;
+
+  const keyA = venuePlayerKey(infoA);
+  const keyB = venuePlayerKey(infoB);
+  if (keyA === keyB) return;
+
+  try {
+    const { db } = await ensureFirebaseApp();
+    const base = `venues/${venueState.slug}`;
+    const [mSnap, aSnap, bSnap] = await Promise.all([
+      db.ref(`${base}/matches/${completed.id}`).once("value"),
+      db.ref(`${base}/players/${keyA}`).once("value"),
+      db.ref(`${base}/players/${keyB}`).once("value")
+    ]);
+    if (mSnap.exists()) return;
+
+    const recA = aSnap.val() || { rating: ELO_START, peak: ELO_START, matches: 0, wins: 0 };
+    const recB = bSnap.val() || { rating: ELO_START, peak: ELO_START, matches: 0, wins: 0 };
+    const upd = computeEloMatchUpdate(completed, recA, recB);
+    if (!upd) return;
+
+    const avA = typeof getResolvedAvatar === "function" ? getResolvedAvatar(infoA) : { dataUrl: "", emoji: "" };
+    const avB = typeof getResolvedAvatar === "function" ? getResolvedAvatar(infoB) : { dataUrl: "", emoji: "" };
+
+    const now = Date.now();
+    const updates = {};
+    updates[`${base}/players/${keyA}`] = {
+      key: keyA,
+      uid: infoA.linkedUid || "",
+      handle: infoA.linkedHandle || "",
+      name: infoA.name || "Player",
+      color: infoA.color || "#71e3ed",
+      avatarDataUrl: avA.dataUrl || recA.avatarDataUrl || "",
+      avatarEmoji: avA.emoji || recA.avatarEmoji || "",
+      rating: upd.afterA,
+      peak: Math.max(recA.peak || upd.afterA, upd.afterA),
+      matches: (recA.matches || 0) + 1,
+      wins: (recA.wins || 0) + (completed.winnerId === pA.id ? 1 : 0),
+      lastDelta: upd.deltaA,
+      updatedAt: now
+    };
+    updates[`${base}/players/${keyB}`] = {
+      key: keyB,
+      uid: infoB.linkedUid || "",
+      handle: infoB.linkedHandle || "",
+      name: infoB.name || "Player",
+      color: infoB.color || "#9c85ff",
+      avatarDataUrl: avB.dataUrl || recB.avatarDataUrl || "",
+      avatarEmoji: avB.emoji || recB.avatarEmoji || "",
+      rating: upd.afterB,
+      peak: Math.max(recB.peak || upd.afterB, upd.afterB),
+      matches: (recB.matches || 0) + 1,
+      wins: (recB.wins || 0) + (completed.winnerId === pB.id ? 1 : 0),
+      lastDelta: upd.deltaB,
+      updatedAt: now
+    };
+    updates[`${base}/matches/${completed.id}`] = {
+      id: completed.id,
+      p1Key: keyA,
+      p1Name: infoA.name || "Player",
+      p2Key: keyB,
+      p2Name: infoB.name || "Player",
+      winnerKey: completed.winnerId === pA.id ? keyA : keyB,
+      legsA: pA.legsWon || 0,
+      legsB: pB.legsWon || 0,
+      startScore: completed.config?.startScore || 501,
+      completedAt: completed.completedAt || now
+    };
+    await db.ref().update(updates);
+    toast(`Recorded to ${venueState.meta.name} leaderboard`, "em");
+  } catch (err) {
+    console.warn("Venue match record failed:", err);
+  }
+}
+
+function buildVenueShareUrl(slug) {
+  try {
+    const u = new URL("index.html", window.location.href);
+    u.search = "";
+    u.searchParams.set("venue", slug);
+    return u.toString();
+  } catch (_) {
+    return `https://www.veight.dev/dartscorer/?venue=${encodeURIComponent(slug)}`;
+  }
+}
+
+function openVenueSheet() {
+  venueState.sheetOpen = true;
+  renderVenueSheet();
+}
+
+function openVenueCreateForm(isEdit = false) {
+  const vm = isEdit ? (venueState.meta || {}) : {};
+  openSheet(`
+    <div data-venue-sheet="1">
+      <div class="sheet-title">
+        <span>🍺 ${isEdit ? "Edit Venue" : "Create Pub / Club Venue"}</span>
+        <button class="icon-btn" onclick="renderVenueSheet()">${uiIcon("close", 15)}</button>
+      </div>
+      <form class="card" onsubmit="event.preventDefault(); createOrUpdateVenue(${isEdit ? "true" : "false"});">
+        <label class="field-label">Venue / Bar Name</label>
+        <input class="input mb-2" id="ven-name" value="${esc(vm.name || "")}" placeholder="e.g. Bull's Eye Riviera Bar" maxlength="40" required>
+        ${!isEdit ? `
+          <label class="field-label">Venue Code / URL Slug</label>
+          <input class="input mb-2" id="ven-slug" value="" placeholder="e.g. bulls-eye-riviera" maxlength="32">
+        ` : ""}
+        <label class="field-label">Tagline / City</label>
+        <input class="input mb-2" id="ven-tagline" value="${esc(vm.tagline || "")}" placeholder="e.g. Brno · Darts &amp; Drinks" maxlength="48">
+        <label class="field-label">Brand Accent Color</label>
+        <input type="color" class="color-input-native mb-2" id="ven-accent" value="${esc(vm.accent || "#e0b94d")}">
+        <button type="submit" class="btn btn-primary btn-block">${isEdit ? "Save Changes" : "Create Venue"}</button>
+      </form>
+    </div>
+  `);
+}
+
+function openVenueQRSheet() {
+  if (!venueState.slug) return;
+  const url = buildVenueShareUrl(venueState.slug);
+  const qr = typeof buildQrSvg === "function" ? buildQrSvg(url, 6) : "";
+  openSheet(`
+    <div data-venue-sheet="1">
+      <div class="sheet-title">
+        <span>🍺 ${esc(venueState.meta?.name || venueState.slug)}</span>
+        <button class="icon-btn" onclick="renderVenueSheet()">${uiIcon("close", 15)}</button>
+      </div>
+      <div class="card" style="text-align:center;">
+        <div style="display:inline-block; background:#fff; padding:12px; border-radius:12px;">${qr}</div>
+        <div class="fw-bold text-sm mt-2">Scan to join ${esc(venueState.meta?.name || venueState.slug)}</div>
+        <div class="text-xs muted mt-1 mb-2">${esc(url)}</div>
+        <button class="btn btn-sm btn-primary btn-block" onclick="navigator.clipboard?.writeText('${esc(url)}').then(()=>toast('Venue link copied','em'))">Copy Venue Link</button>
+      </div>
+    </div>
+  `);
+}
+
+function renderVenueSheet() {
+  const vm = getActiveVenue();
+  if (!vm) {
+    openSheet(`
+      <div data-venue-sheet="1">
+        <div class="sheet-title">
+          <span>🍺 Pub / Venue Mode</span>
+          <button class="icon-btn" onclick="venueState.sheetOpen=false; closeSheet();">${uiIcon("close", 15)}</button>
+        </div>
+        <div class="card">
+          <div class="card-title"><span>Join a Venue Leaderboard</span></div>
+          <div class="text-xs muted mb-2">Check in to a bar or club to track a local venue-only Elo leaderboard, share a venue QR code, and brand your TV Wall.</div>
+          <form class="row" style="gap:6px;" onsubmit="event.preventDefault(); joinVenueBySlug(document.getElementById('ven-join-slug').value);">
+            <input class="input" id="ven-join-slug" placeholder="Venue code (e.g. bulls-eye-riviera)">
+            <button type="submit" class="btn btn-sm btn-primary">Join</button>
+          </form>
+        </div>
+        <div class="card">
+          <div class="card-title"><span>Host Your Own Bar / Club</span></div>
+          <div class="text-xs muted mb-2">Create a custom-branded venue leaderboard with a dedicated TV Wall and scannable QR code for players.</div>
+          ${isSignedInAccount()
+            ? `<button class="btn btn-sm btn-primary btn-block" onclick="openVenueCreateForm(false)">+ Create Venue</button>`
+            : `<button class="btn btn-sm btn-block" onclick="venueState.sheetOpen=false; openAccountSheet();">Sign In to Create Venue</button>`}
+        </div>
+      </div>
+    `);
+    return;
+  }
+
+  const accent = vm.accent || "#e0b94d";
+  const isOwner = isSignedInAccount() && (vm.ownerUid === ui.account.user.uid || (typeof isAdminAccount === "function" && isAdminAccount()));
+  const leaderboard = Object.values(venueState.players || {})
+    .filter(p => p && p.name)
+    .sort((a, b) => (b.rating || 1000) - (a.rating || 1000) || (b.wins || 0) - (a.wins || 0));
+  const recent = Object.values(venueState.matches || {})
+    .sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0))
+    .slice(0, 8);
+
+  openSheet(`
+    <div data-venue-sheet="1">
+      <div class="sheet-title">
+        <span>🍺 Venue Mode</span>
+        <div class="row" style="gap:5px;">
+          ${isOwner ? `<button class="btn btn-xs btn-ghost" onclick="openVenueCreateForm(true)">Edit</button>` : ""}
+          <button class="icon-btn" onclick="venueState.sheetOpen=false; closeSheet();">${uiIcon("close", 15)}</button>
+        </div>
+      </div>
+
+      <div class="prof-banner" style="background:linear-gradient(135deg, ${esc(accent)}30 0%, #111620 68%, #0b0e14 100%); border-color:${esc(accent)}66;">
+        <div class="row-between">
+          <div>
+            <span class="pill pill-am" style="margin-bottom:4px;">ACTIVE VENUE</span>
+            <div class="prof-name">${esc(vm.name)}</div>
+            ${vm.tagline ? `<div class="text-xs muted mt-1">${esc(vm.tagline)}</div>` : ""}
+            <div class="text-xs muted num mt-1">Code: <strong>${esc(vm.slug)}</strong></div>
+          </div>
+        </div>
+        <div class="grid-2 mt-2">
+          <button class="btn btn-xs btn-primary" onclick="openVenueQRSheet()">QR &amp; Share</button>
+          <button class="btn btn-xs btn-amber" onclick="openTVWallWindow()">📺 Venue TV Wall</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>Venue Elo Leaderboard</span><span class="pill num">${leaderboard.length} players</span></div>
+        ${leaderboard.length ? leaderboard.map((p, idx) => {
+          const tier = getEloTier(p.rating || ELO_START, false);
+          return `
+            <div class="order-item" style="${p.uid ? "cursor:pointer;" : ""}" ${p.uid ? `onclick="venueState.sheetOpen=false; openPublicProfile('${p.uid}')"` : ""}>
+              <div class="row" style="min-width:0;">
+                <span class="pill num" style="padding:2px 6px;">#${idx + 1}</span>
+                ${typeof renderAvatarDot === "function" ? renderAvatarDot(p, 24) : `<span class="dot" style="background:${p.color || "#71e3ed"};"></span>`}
+                <div style="min-width:0;">
+                  <div class="fw-bold text-sm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(p.name)}</div>
+                  <div class="text-xs muted num">${p.matches || 0} matches · ${p.wins || 0} wins</div>
+                </div>
+              </div>
+              <div class="row num" style="gap:6px; flex-shrink:0;">
+                ${formatEloDeltaBadge(p.lastDelta)}
+                <span class="fw-black" style="font-size:16px; font-family:var(--font-display); color:${tier.color};">${p.rating || ELO_START}</span>
+              </div>
+            </div>
+          `;
+        }).join("") : `<div class="text-xs muted">Play any 1v1 X01 match while checked in to populate this venue's leaderboard.</div>`}
+      </div>
+
+      ${recent.length ? `
+        <div class="card">
+          <div class="card-title"><span>Recent Venue Matches</span></div>
+          ${recent.map(m => `
+            <div class="order-item" style="padding:7px 10px;">
+              <div class="text-sm"><strong>${esc(m.p1Name)}</strong> <span class="muted">vs</span> <strong>${esc(m.p2Name)}</strong></div>
+              <div class="text-xs num"><span class="pill">${m.legsA}–${m.legsB}</span> <span class="muted">${m.startScore}</span></div>
+            </div>
+          `).join("")}
+        </div>
+      ` : ""}
+
+      <button class="btn btn-xs btn-danger btn-block" onclick="leaveActiveVenue()">Leave Venue Mode</button>
+    </div>
+  `);
+}

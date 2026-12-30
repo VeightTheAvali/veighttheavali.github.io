@@ -117,3 +117,40 @@ function execConfirm() {
   if (typeof fn === "function") fn();
 }
 
+function openKeyboardShortcutsSheet() {
+  const row = (keys, desc) => `
+    <div class="order-item" style="padding:7px 10px;">
+      <span class="text-sm">${esc(desc)}</span>
+      <span class="row" style="gap:4px;">${keys.map(k => `<kbd class="kbd-key">${esc(k)}</kbd>`).join("")}</span>
+    </div>
+  `;
+  openSheet(`
+    <div class="sheet-title">
+      <span>${uiIcon("keyboard", 15)} Keyboard Shortcuts</span>
+      <button class="icon-btn" onclick="closeSheet()">${uiIcon("close", 15)}</button>
+    </div>
+    <div class="card">
+      <div class="card-title"><span>Keypad Mode (X01)</span></div>
+      ${row(["0 – 9"], "Type visit score (0–180)")}
+      ${row(["Enter"], "Submit visit score")}
+      ${row(["Backspace"], "Delete digit / Undo last visit")}
+      ${row(["Esc", "Del"], "Clear typed score")}
+      ${row(["Ctrl", "Z"], "Undo last dart / visit")}
+    </div>
+    <div class="card">
+      <div class="card-title"><span>Dart-by-Dart &amp; Board Mode</span></div>
+      ${row(["S", "D", "T"], "Select Single / Double / Treble")}
+      ${row(["1 – 20", "Enter"], "Record dart on selected bed")}
+      ${row(["B"], "Outer Bull (25) — or D then B for Bull (50)")}
+      ${row(["M"], "Record Miss (0)")}
+      ${row(["Ctrl", "Z"], "Undo last dart")}
+    </div>
+    <div class="card">
+      <div class="card-title"><span>Global &amp; TV Mode</span></div>
+      ${row(["?"], "Toggle this shortcuts sheet")}
+      ${row(["F"], "Fullscreen (in TV mode)")}
+      ${row(["T"], "Toggle Tale of the Tape (in TV mode)")}
+    </div>
+  `);
+}
+

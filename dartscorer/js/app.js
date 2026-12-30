@@ -8,6 +8,12 @@ function initKeyboardControls() {
     const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : "";
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || e.target?.isContentEditable) return;
     if (ui.tv.isTVMode) return;
+    if (e.key === "?" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      if (document.getElementById("sheet-root")?.innerHTML) closeSheet();
+      else if (typeof openKeyboardShortcutsSheet === "function") openKeyboardShortcutsSheet();
+      return;
+    }
     if (document.getElementById("sheet-root")?.innerHTML || document.getElementById("confirm-root")?.innerHTML) return;
 
     const m = getActiveMatch();
@@ -280,6 +286,17 @@ function triggerAppInstall() {
         history.replaceState(null, "", cleanUrl.toString());
       } catch (_) {}
       setTimeout(() => openPublicProfileByHandle(profileParam), 260);
+    }
+    const venueParam = (params.get("venue") || "").trim();
+    if (venueParam && typeof joinVenueBySlug === "function") {
+      try {
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.searchParams.delete("venue");
+        history.replaceState(null, "", cleanUrl.toString());
+      } catch (_) {}
+      setTimeout(() => joinVenueBySlug(venueParam, false).then(ok => { if (ok) openVenueSheet(); }), 280);
+    } else if (typeof initVenueMode === "function") {
+      initVenueMode();
     }
     if (getActiveMatch()) {
       scheduleBotThrowIfNeeded();

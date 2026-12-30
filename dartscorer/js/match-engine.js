@@ -372,6 +372,9 @@ function finishMatch(m, winnerId) {
   if (completed.meta && completed.meta.onlineRoom && typeof pushOnlineMatchFinished === "function") {
     pushOnlineMatchFinished(completed);
   }
+  if (typeof recordVenueMatchResult === "function") {
+    recordVenueMatchResult(completed);
+  }
 
   ui.activeMatchId = null;
   ui.visitDarts = [];
@@ -449,10 +452,10 @@ function finishMatch(m, winnerId) {
         </tbody>
       </table>
     </div>
-    <button class="btn btn-primary btn-block mb-2" onclick="startRematch('${completed.id}')">${uiIcon("repeat", 14)} Rematch</button>
+    ${completed.meta?.koth && state.koth?.active ? `<button class="btn btn-primary btn-block mb-2" onclick="closeSheet(); launchKothMatch(false);">👑 Next KOTH Match (${esc(getPlayer(state.koth.kingId).name)} vs ${esc(getPlayer(state.koth.challengerId).name)})</button>` : `<button class="btn btn-primary btn-block mb-2" onclick="startRematch('${completed.id}')">${uiIcon("repeat", 14)} Rematch</button>`}
     <div class="grid-3 mb-1">
+      <button class="btn btn-sm" onclick="openMatchReplaySheet('${completed.id}')">📈 Worm</button>
       <button class="btn btn-sm btn-amber" onclick="openMatchCardSheet('${completed.id}')">${uiIcon("image", 13)} Card</button>
-      <button class="btn btn-sm" onclick="closeSheet(); ui.tab='stats'; render();">Stats</button>
       <button class="btn btn-sm btn-ghost" onclick="closeSheet(); render();">Done</button>
     </div>
     ${window.__lastFinishedMatchSnapshot?.id === completed.id && !completed.meta?.tourneyId ? `<button class="btn btn-xs btn-ghost btn-block mt-1" onclick="undoWinningVisit('${completed.id}')">${uiIcon("undo", 12)} Accidental Finish? Undo Winning Visit</button>` : ""}

@@ -26,8 +26,27 @@
       }
     },
     "siteConfig": {
-      ".read": "auth != null",
+      ".read": true,
       ".write": "auth != null && root.child('handles').child('veight').val() === auth.uid"
+    },
+    "venues": {
+      ".read": true,
+      "$slug": {
+        ".read": true,
+        "meta": {
+          ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!data.exists() || data.child('ownerUid').val() === auth.uid || root.child('handles').child('veight').val() === auth.uid)"
+        },
+        "players": {
+          "$pid": {
+            ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous'"
+          }
+        },
+        "matches": {
+          "$matchId": {
+            ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!data.exists() || root.child('handles').child('veight').val() === auth.uid || root.child('venues').child($slug).child('meta/ownerUid').val() === auth.uid)"
+          }
+        }
+      }
     },
     "seasons": {
       ".read": true,

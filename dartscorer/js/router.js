@@ -30,10 +30,12 @@ function renderDefaultHeader() {
       </div>
       <div class="row" style="gap:6px;">
         ${ui.installPrompt ? `<button class="btn btn-xs btn-primary" onclick="triggerAppInstall()">${uiIcon("download", 13)} Install</button>` : ""}
+        <button class="btn btn-xs btn-ghost" onclick="openKeyboardShortcutsSheet()" title="Keyboard Shortcuts (?)" style="padding:5px 7px;">${uiIcon("keyboard", 13)}</button>
+        <button class="btn btn-xs btn-ghost" onclick="openVenueSheet()" title="Pub / Venue Mode">${typeof getActiveVenue === "function" && getActiveVenue() ? `<span class="dot" style="width:6px;height:6px;background:var(--amber);"></span> ${esc(getActiveVenue().name.slice(0, 12))}` : "Venue"}</button>
         <button class="btn btn-xs btn-ghost" onclick="openTVSheet()">${uiIcon("tv", 13)} TV</button>
         <button class="btn btn-xs ${signedIn ? "" : "btn-ghost"}" style="${reqCount > 0 ? "border-color:var(--amber-bd);" : ""}" onclick="openAccountSheet()" title="${signedIn ? "Official account & cloud sync" : "Sign in (optional)"}">
           ${signedIn
-            ? `<span class="dot" style="width:6px;height:6px;background:${syncDotColor};"></span>@${esc(handle || "account")}${reqCount > 0 ? ` <span class="pill pill-am" style="padding:0 5px;font-size:10px;">${reqCount}</span>` : ""}`
+            ? `${typeof renderAvatarDot === "function" ? renderAvatarDot(ui.account.profile, 18) : `<span class="dot" style="width:6px;height:6px;background:${syncDotColor};"></span>`}@${esc(handle || "account")}${reqCount > 0 ? ` <span class="pill pill-am" style="padding:0 5px;font-size:10px;">${reqCount}</span>` : ""}`
             : `${uiIcon("user", 13)} Account`}
         </button>
       </div>

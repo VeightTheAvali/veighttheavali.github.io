@@ -1,6 +1,6 @@
 "use strict";
 
-const APP_VERSION = "2.4.0";
+const APP_VERSION = "2.5.0";
 const CACHE_NAME = "ochepro-offline-v" + APP_VERSION;
 const PRECACHE_URLS = [
   "./",
@@ -24,6 +24,7 @@ const PRECACHE_URLS = [
   "./js/tv-extras.js",
   "./js/firebase-config.js",
   "./js/tv-cloud.js",
+  "./js/tv-wall.js",
   "./js/account-cloud.js",
   "./js/profiles.js",
   "./js/admin-panel.js",
@@ -35,6 +36,8 @@ const PRECACHE_URLS = [
   "./js/tournaments.js",
   "./js/koth.js",
   "./js/coach-engine.js",
+  "./js/leg-worm.js",
+  "./js/venue.js",
   "./js/online-match.js",
   "./js/players-data.js",
   "./js/router.js",

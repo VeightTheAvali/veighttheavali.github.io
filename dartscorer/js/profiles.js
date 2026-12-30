@@ -103,6 +103,30 @@ function renderProfileAvatarHtml(pub, size = 64) {
   return `<div class="prof-avatar prof-avatar-mono" style="width:${size}px;height:${size}px;border-color:${accent};color:${accent};font-size:${Math.round(size * 0.36)}px;">${esc(initials)}</div>`;
 }
 
+function getResolvedAvatar(info) {
+  if (!info) return { dataUrl: "", emoji: "" };
+  const uid = info.linkedUid || info.uid || "";
+  const g = uid && ui.account?.globalEloMap ? ui.account.globalEloMap[uid] : null;
+  const selfProf = uid && ui.account?.user?.uid === uid ? ui.account.profile : null;
+  return {
+    dataUrl: info.avatarDataUrl || selfProf?.avatarDataUrl || g?.avatarDataUrl || "",
+    emoji: info.avatarEmoji || selfProf?.avatarEmoji || g?.avatarEmoji || ""
+  };
+}
+
+function renderAvatarDot(info, size = 22) {
+  const color = info?.color || "#71e3ed";
+  const av = getResolvedAvatar(info);
+  if (av.dataUrl && av.dataUrl.startsWith("data:image/")) {
+    return `<span class="mini-avatar" style="width:${size}px;height:${size}px;border-color:${color};"><img src="${av.dataUrl}" alt=""></span>`;
+  }
+  if (av.emoji) {
+    return `<span class="mini-avatar mini-avatar-em" style="width:${size}px;height:${size}px;border-color:${color};font-size:${Math.round(size * 0.58)}px;">${esc(av.emoji)}</span>`;
+  }
+  const dotSize = Math.max(9, Math.round(size * 0.48));
+  return `<span class="dot" style="width:${dotSize}px;height:${dotSize}px;background:${color};"></span>`;
+}
+
 async function openPublicProfileByHandle(rawHandle) {
   const handle = cleanHandle(rawHandle);
   if (handle.length < 3) { toast("Invalid profile handle", "am"); return; }
@@ -308,15 +332,17 @@ async function openPublicProfile(targetUid) {
           ${recentGlobal.map(rm => {
             const isP1 = rm.p1Uid === targetUid;
             const oppUid = isP1 ? rm.p2Uid : rm.p1Uid;
-            const oppName = allElo[oppUid]?.name || "Opponent";
+            const oppInfo = allElo[oppUid] || { name: "Opponent", color: "#9c85ff" };
+            const oppName = oppInfo.name || "Opponent";
             const won = rm.winnerUid === targetUid;
             const myLegs = isP1 ? rm.legsA : rm.legsB;
             const oppLegs = isP1 ? rm.legsB : rm.legsA;
             const delta = isP1 ? rm.p1Delta : rm.p2Delta;
             return `
-              <div class="order-item">
+              <div class="order-item" style="${oppUid ? "cursor:pointer;" : ""}" ${oppUid ? `onclick="openPublicProfile('${oppUid}')"` : ""}>
                 <div class="row">
                   <span class="pill ${won ? "pill-em" : "pill-cr"}">${won ? "W" : "L"}</span>
+                  ${renderAvatarDot(oppInfo, 24)}
                   <div>
                     <div class="fw-bold text-sm">vs ${esc(oppName)}</div>
                     <div class="text-xs muted num">${myLegs}–${oppLegs} · ${new Date(rm.completedAt || 0).toLocaleDateString()}</div>
@@ -331,7 +357,7 @@ async function openPublicProfile(targetUid) {
 
       <div class="grid-2 mt-1">
         ${shareUrl ? `<button class="btn btn-sm" onclick="navigator.clipboard?.writeText('${esc(shareUrl)}').then(()=>toast('Profile link copied','em')).catch(()=>toast('Copy failed','am'))">${uiIcon("share", 13)} Share Profile</button>` : ""}
-        ${!isMe && !alreadyLinkedLocal && profile.handle ? `<button class="btn btn-sm btn-primary" onclick="openIncomingLinkParamSheet('${esc(profile.handle)}')">${uiIcon("link", 13)} Link Guest</button>` : !isMe ? `<button class="btn btn-sm btn-primary" onclick="openOnlineMatchSheet()">${uiIcon("radio", 13)} Online 1v1</button>` : `<button class="btn btn-sm btn-primary" onclick="openProfileEditor()">Edit Profile</button>`}
+        ${!isMe && !isSignedInAccount() ? `<button class="btn btn-sm btn-primary" onclick="closeSheet(); openAccountSheet();">${uiIcon("user", 13)} Sign In to Link</button>` : !isMe && !alreadyLinkedLocal && profile.handle ? `<button class="btn btn-sm btn-primary" onclick="openIncomingLinkParamSheet('${esc(profile.handle)}')">${uiIcon("link", 13)} Link Guest</button>` : !isMe ? `<button class="btn btn-sm btn-primary" onclick="openOnlineMatchSheet()">${uiIcon("radio", 13)} Online 1v1</button>` : `<button class="btn btn-sm btn-primary" onclick="openProfileEditor()">Edit Profile</button>`}
       </div>
     `);
   } catch (err) {
@@ -556,6 +582,8 @@ async function saveCustomizedProfile() {
     sp.color = p.color;
     sp.flag = p.flag;
     sp.favDouble = p.favDouble;
+    sp.avatarDataUrl = p.avatarDataUrl || "";
+    sp.avatarEmoji = p.avatarEmoji || "";
     sp.updatedAt = Date.now();
   }
 

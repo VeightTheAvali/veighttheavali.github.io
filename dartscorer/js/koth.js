@@ -95,8 +95,26 @@ function applyKothMatchResult(completedMatch) {
 
   // Rotate loser to back of queue and bring up next challenger
   k.queue.push(loserId);
-  k.challengerId = k.queue.shift();
+  const nextChal = k.queue.shift();
+  k.challengerId = nextChal || loserId;
   saveState();
+}
+
+function cleanupKothPlayer(pid) {
+  const k = state.koth;
+  if (!k || !k.active || !pid) return;
+  k.queue = (k.queue || []).filter(id => id !== pid);
+  if (k.challengerId === pid) {
+    k.challengerId = k.queue.shift() || null;
+  }
+  if (k.kingId === pid) {
+    k.kingId = k.challengerId || k.queue.shift() || null;
+    k.challengerId = k.queue.shift() || null;
+    k.streak = 0;
+  }
+  if (!k.kingId || !k.challengerId) {
+    state.koth = null;
+  }
 }
 
 function addLateKothPlayer(pid) {

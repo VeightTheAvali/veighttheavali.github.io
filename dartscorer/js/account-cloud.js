@@ -203,6 +203,8 @@ async function ensureMyGlobalEloProfile(db, profile) {
     name: profile.name || cur.name || "Player",
     color: profile.color || cur.color || "#71e3ed",
     flag: profile.flag !== undefined ? (profile.flag || "") : (cur.flag || ""),
+    avatarDataUrl: profile.avatarDataUrl !== undefined ? (profile.avatarDataUrl || "") : (cur.avatarDataUrl || ""),
+    avatarEmoji: profile.avatarEmoji !== undefined ? (profile.avatarEmoji || "") : (cur.avatarEmoji || ""),
     rating: typeof cur.rating === "number" ? cur.rating : ELO_START,
     peak: typeof cur.peak === "number" ? cur.peak : (typeof cur.rating === "number" ? cur.rating : ELO_START),
     matches: cur.matches || 0,

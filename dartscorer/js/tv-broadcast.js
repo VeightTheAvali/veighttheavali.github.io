@@ -839,6 +839,14 @@ function openTVSheet() {
         <button class="btn btn-sm" onclick="closeSheet(); enterInTabTVMode('hud');">Preview</button>
       </div>
     </div>
+    <div class="card" style="padding:10px; border-color:rgba(156,133,255,0.4);">
+      <div class="row-between">
+        <div class="fw-bold text-sm">📺 Multi-Board TV Wall</div>
+        <span class="pill pill-am">2–4 Boards</span>
+      </div>
+      <div class="text-xs muted mt-1 mb-2">Split-screen TV view for bars &amp; tournaments showing up to 4 live dartboards at once.</div>
+      <button class="btn btn-sm btn-primary btn-block" onclick="closeSheet(); openTVWallWindow();">Open TV Wall</button>
+    </div>
     ${activeWin ? `<div class="pill pill-em" style="width:100%;justify-content:center;padding:6px;">Window connected</div>` : ""}
   `;
 

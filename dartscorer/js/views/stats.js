@@ -803,6 +803,7 @@ function renderStatsTab() {
                 </div>
                 <div class="row" style="gap:4px;flex-shrink:0;">
                   ${mElo ? formatEloDeltaBadge(mElo.delta) : ""}
+                  <button class="btn btn-xs btn-ghost" onclick="openMatchReplaySheet('${m.id}')" title="Leg Worm &amp; Replay">📈</button>
                   <button class="btn btn-xs btn-amber" onclick="openMatchCardSheet('${m.id}')" title="Match Card">${uiIcon("image", 13)}</button>
                   <button class="btn btn-xs btn-ghost" onclick="startRematch('${m.id}')" title="Rematch">${uiIcon("repeat", 13)}</button>
                 </div>

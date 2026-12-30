@@ -61,6 +61,17 @@ if (typeof initTVKeyboardShortcuts === "function") initTVKeyboardShortcuts();
   // Keep TV display awake over HTTPS
   updateWakeLockState();
 
+  // Multi-Board TV Wall mode (?wall=1 or ?rooms=CODE1,CODE2)
+  const roomsParam = (params.get("rooms") || "").trim();
+  const venueParam = (params.get("venue") || "").trim();
+  if (params.get("wall") === "1" || roomsParam.includes(",") || (roomsParam.length >= 4 && params.get("wall") !== "0")) {
+    const codes = roomsParam ? roomsParam.split(",").map(s => s.trim()).filter(Boolean) : [];
+    if (typeof startTVWallMode === "function") {
+      startTVWallMode(codes, venueParam);
+      return;
+    }
+  }
+
   // Auto-join phone-hosted wireless room if ?room=XXXXX is provided
   const roomParam = (params.get("room") || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (roomParam.length >= 4 && roomParam.length <= 8) {

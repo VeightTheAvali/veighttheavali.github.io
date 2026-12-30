@@ -128,6 +128,7 @@ function deletePlayer(pid) {
       const other = (taken) => (state.players.find(x => x.id !== taken) || state.players[0])?.id || "";
       if (ui.stats.h2hP1 === pid) ui.stats.h2hP1 = other(ui.stats.h2hP2);
       if (ui.stats.h2hP2 === pid) ui.stats.h2hP2 = other(ui.stats.h2hP1);
+      if (typeof cleanupKothPlayer === "function") cleanupKothPlayer(pid);
       saveState();
       render();
     }
