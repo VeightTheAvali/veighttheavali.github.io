@@ -293,6 +293,11 @@ function importText(t,fname){
     packs=arr.filter(p=>p&&Array.isArray(p.cards)).map(p=>({name:String(p.name||fname),
       cards:p.cards.filter(c=>c&&c.ro).map(c=>({ro:String(c.ro),cs:String(c.cs||""),s:c.s,s2:c.s2}))}))}
   catch(e){
+    if (/^\s*[\[{]/.test(t)) {
+      renderEdit();
+      note("Invalid JSON format. Check your syntax and try again.");
+      return;
+    }
     const cards=t.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>{const m=l.match(/^([^\t;,]*)[\t;,](.*)$/);return m?{ro:m[1].trim(),cs:m[2].trim()}:{ro:l,cs:""}}).filter(c=>c.ro);
     if(cards.length)packs=[{name:fname,cards}]}
   if(!packs.length){renderEdit();note("Couldn't read that. Use exported JSON, or lines like: konnichiwa,dobrý den");return}
@@ -425,13 +430,13 @@ const TRAINER_KANJI_GROUP_COUNTS={};
 const TRAINER_KANJI=[
   ["一","ichi","1",["ichi"]],["二","ni","2",["ni"]],["三","san","3",["san"]],
   ["四","ši","4",["shi","yon"]],["五","go","5",["go"]],["六","roku","6",["roku"]],
-  ["七","šič","7",["shichi","nana"]],["八","hači","8",["hachi"]],["九","kjú","9",["kyuu","kyū","ku"]],
+  ["七","šiči","7",["shichi","nana","šiči"]],["八","hači","8",["hachi"]],["九","kjú","9",["kyuu","kyū","ku"]],
   ["十","džú","10",["juu","jū","ju"]],
   ["一人","hitori","1 person",["hitori"]],["二人","futari","2 people",["futari"]],
   ["三人","sannin","3 people",["sannin"]],["四人","jonin","4 people",["yonin","jonin"]],
   ["五人","gonin","5 people",["gonin"]],["六人","rokunin","6 people",["rokunin"]],
   ["七人","šičinin","7 people",["shichinin"]],["八人","hačinin","8 people",["hachinin"]],
-  ["九人","kjúnin","9 people",["kyuunin","kyūnin"]],["十人","džúinin","10 people",["juunin","jūnin"]],
+  ["九人","kjúnin","9 people",["kyuunin","kyūnin"]],["十人","džúnin","10 people",["juunin","jūnin","džúnin"]],
   ["一日","cuitachi","1st day of the month",["tsuitachi"]],
   ["二日","fucuka","2nd day of the month",["futsuka"]],
   ["三日","mikka","3rd day of the month",["mikka"]],
@@ -443,7 +448,7 @@ const TRAINER_KANJI=[
   ["九日","kokonoka","9th day of the month",["kokonoka"]],
   ["十日","tóka","10th day of the month",["tooka","tōka"]],
   ["二十日","hacuka","20th day of the month",["hatsuka"]],
-  ["二十六日","nidžúrokuniči","26th day of the month",["nijuu rokuni nichi","nijūrokunichi"]]
+  ["二十六日","nidžúrokuniči","26th day of the month",["nijuu roku nichi","nijuurokunichi","nijūrokunichi"]]
 ].map(([q,a,hint,aliases])=>{
   const group=q.endsWith("人")?"People":q.endsWith("日")?"Days of the month":"Numbers";
   const index=TRAINER_KANJI_GROUP_COUNTS[group]||0;
@@ -657,7 +662,8 @@ function nextTrainerQuestion(){
   const choices=$("trainerChoices");
   if(trainerMode==="choice"){
     const options=[trainerCurrent.a];
-    const distractors=available.filter(c=>c.a!==trainerCurrent.a);
+    const distractorSource=enabled.length>=4?enabled:cards;
+    const distractors=distractorSource.filter(c=>c.a!==trainerCurrent.a);
     while(options.length<4&&distractors.length){
       const index=Math.floor(Math.random()*distractors.length);
       const option=distractors.splice(index,1)[0].a;

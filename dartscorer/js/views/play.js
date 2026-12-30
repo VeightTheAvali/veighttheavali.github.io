@@ -421,6 +421,8 @@ function resumeSavedMatch(id) {
   ui.keypadBuf = "";
   ui.kbBuf = "";
   ui.dbdMult = 1;
+  const m = getActiveMatch();
+  if (m && typeof reattachOnlineMatchIfNeeded === "function") reattachOnlineMatchIfNeeded(m);
   broadcastTVState();
   render();
   scheduleBotThrowIfNeeded();

@@ -82,14 +82,20 @@ async function joinVenueBySlug(rawSlug, silent = false) {
     venueState.meta = metaSnap.val();
     try { localStorage.setItem(VENUE_STORAGE_KEY, slug); } catch (_) {}
 
-    // Apply venue branding to TV display automatically
-    if (venueState.meta?.name) {
+    // Save prior TV branding once so leaving Venue Mode restores it cleanly
+    if (!venueState._savedTvBranding) {
+      venueState._savedTvBranding = JSON.parse(JSON.stringify(ui.tv.branding || { eventName: "", logoUrl: "", accent: "" }));
+    }
+    const applyVenueTvBranding = (meta) => {
+      if (!meta?.name) return;
       ui.tv.branding = {
         ...(ui.tv.branding || {}),
-        eventName: venueState.meta.name,
-        accent: venueState.meta.accent || "#e0b94d"
+        eventName: meta.name,
+        accent: safeHexColor(meta.accent, "#e0b94d")
       };
-    }
+      broadcastTVState();
+    };
+    applyVenueTvBranding(venueState.meta);
 
     const ref = db.ref(`venues/${slug}`);
     const fn = ref.on("value", snap => {
@@ -97,10 +103,12 @@ async function joinVenueBySlug(rawSlug, silent = false) {
       venueState.meta = val.meta || venueState.meta;
       venueState.players = val.players && typeof val.players === "object" ? val.players : {};
       venueState.matches = val.matches && typeof val.matches === "object" ? val.matches : {};
+      applyVenueTvBranding(venueState.meta);
       if (venueState.sheetOpen && document.querySelector("[data-venue-sheet='1']")) {
         renderVenueSheet();
       }
-      if (!ui.tv.isTVMode && !getActiveMatch()) renderDefaultHeader();
+      const inSession = !!getActiveMatch() || (typeof getActiveCricket === "function" && !!getActiveCricket()) || !!ui.practice?.active || !!ui.bullUp;
+      if (!ui.tv.isTVMode && !inSession) renderDefaultHeader();
     });
     venueState.unsub = () => ref.off("value", fn);
 
@@ -121,6 +129,12 @@ function leaveActiveVenue() {
   venueState.meta = null;
   venueState.players = {};
   venueState.matches = {};
+  if (venueState._savedTvBranding) {
+    ui.tv.branding = venueState._savedTvBranding;
+    venueState._savedTvBranding = null;
+    saveUIPrefs();
+    broadcastTVState();
+  }
   try { localStorage.removeItem(VENUE_STORAGE_KEY); } catch (_) {}
   toast(`Left ${prevName}`, "am");
   if (venueState.sheetOpen) renderVenueSheet();
@@ -170,8 +184,10 @@ async function createOrUpdateVenue(isEdit = false) {
 
 function venuePlayerKey(info) {
   if (info.linkedUid) return "u_" + info.linkedUid;
-  const clean = String(info.name || "guest").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 24);
-  return "g_" + (clean || "player");
+  const clean = String(info.name || "guest").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 18);
+  const idPart = String(info.id || "").replace(/[^a-z0-9]/gi, "").slice(-6).toLowerCase();
+  const hostPart = isSignedInAccount() ? ui.account.user.uid.slice(0, 5).toLowerCase() : "loc";
+  return `g_${clean || "player"}_${hostPart}_${idPart || "0"}`;
 }
 
 async function recordVenueMatchResult(completed) {
@@ -189,13 +205,14 @@ async function recordVenueMatchResult(completed) {
   try {
     const { db } = await ensureFirebaseApp();
     const base = `venues/${venueState.slug}`;
-    const [mSnap, aSnap, bSnap] = await Promise.all([
-      db.ref(`${base}/matches/${completed.id}`).once("value"),
+    const matchRef = db.ref(`${base}/matches/${completed.id}`);
+    const mSnap = await matchRef.once("value");
+    if (mSnap.exists()) return;
+
+    const [aSnap, bSnap] = await Promise.all([
       db.ref(`${base}/players/${keyA}`).once("value"),
       db.ref(`${base}/players/${keyB}`).once("value")
     ]);
-    if (mSnap.exists()) return;
-
     const recA = aSnap.val() || { rating: ELO_START, peak: ELO_START, matches: 0, wins: 0 };
     const recB = bSnap.val() || { rating: ELO_START, peak: ELO_START, matches: 0, wins: 0 };
     const upd = calculateMatchEloStep(recA.rating || ELO_START, recA.matches || 0, recB.rating || ELO_START, recB.matches || 0, completed);
@@ -203,40 +220,29 @@ async function recordVenueMatchResult(completed) {
 
     const avA = typeof getResolvedAvatar === "function" ? getResolvedAvatar(infoA) : { dataUrl: "", emoji: "" };
     const avB = typeof getResolvedAvatar === "function" ? getResolvedAvatar(infoB) : { dataUrl: "", emoji: "" };
-
     const now = Date.now();
-    const updates = {};
-    updates[`${base}/players/${keyA}`] = {
-      key: keyA,
-      uid: infoA.linkedUid || "",
-      handle: infoA.linkedHandle || "",
-      name: infoA.name || "Player",
-      color: infoA.color || "#71e3ed",
-      avatarDataUrl: avA.dataUrl || recA.avatarDataUrl || "",
-      avatarEmoji: avA.emoji || recA.avatarEmoji || "",
-      rating: upd.afterA,
-      peak: Math.max(recA.peak || upd.afterA, upd.afterA),
-      matches: (recA.matches || 0) + 1,
-      wins: (recA.wins || 0) + (completed.winnerId === pA.id ? 1 : 0),
-      lastDelta: upd.deltaA,
-      updatedAt: now
-    };
-    updates[`${base}/players/${keyB}`] = {
-      key: keyB,
-      uid: infoB.linkedUid || "",
-      handle: infoB.linkedHandle || "",
-      name: infoB.name || "Player",
-      color: infoB.color || "#9c85ff",
-      avatarDataUrl: avB.dataUrl || recB.avatarDataUrl || "",
-      avatarEmoji: avB.emoji || recB.avatarEmoji || "",
-      rating: upd.afterB,
-      peak: Math.max(recB.peak || upd.afterB, upd.afterB),
-      matches: (recB.matches || 0) + 1,
-      wins: (recB.wins || 0) + (completed.winnerId === pB.id ? 1 : 0),
-      lastDelta: upd.deltaB,
-      updatedAt: now
-    };
-    updates[`${base}/matches/${completed.id}`] = {
+
+    const applyPlayerTx = (key, info, av, delta, won) => db.ref(`${base}/players/${key}`).transaction(cur => {
+      const prev = cur || { rating: ELO_START, peak: ELO_START, matches: 0, wins: 0 };
+      const nextRating = clampNum((typeof prev.rating === "number" ? prev.rating : ELO_START) + delta, ELO_MIN, ELO_MAX);
+      return {
+        key,
+        uid: info.linkedUid || prev.uid || "",
+        handle: info.linkedHandle || prev.handle || "",
+        name: info.name || prev.name || "Player",
+        color: safeHexColor(info.color || prev.color, "#71e3ed"),
+        avatarDataUrl: safeAvatarDataUrl(av.dataUrl || prev.avatarDataUrl || ""),
+        avatarEmoji: av.emoji || prev.avatarEmoji || "",
+        rating: nextRating,
+        peak: Math.max(prev.peak || nextRating, nextRating),
+        matches: (prev.matches || 0) + 1,
+        wins: (prev.wins || 0) + (won ? 1 : 0),
+        lastDelta: delta,
+        updatedAt: now
+      };
+    });
+
+    await matchRef.set({
       id: completed.id,
       p1Key: keyA,
       p1Name: infoA.name || "Player",
@@ -247,8 +253,11 @@ async function recordVenueMatchResult(completed) {
       legsB: pB.legsWon || 0,
       startScore: completed.config?.startScore || 501,
       completedAt: completed.completedAt || now
-    };
-    await db.ref().update(updates);
+    });
+    await Promise.all([
+      applyPlayerTx(keyA, infoA, avA, upd.deltaA, completed.winnerId === pA.id),
+      applyPlayerTx(keyB, infoB, avB, upd.deltaB, completed.winnerId === pB.id)
+    ]);
     toast(`Recorded to ${venueState.meta.name} leaderboard`, "em");
   } catch (err) {
     console.warn("Venue match record failed:", err);

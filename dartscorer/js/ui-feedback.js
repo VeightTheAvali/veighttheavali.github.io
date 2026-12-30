@@ -117,6 +117,28 @@ function execConfirm() {
   if (typeof fn === "function") fn();
 }
 
+function safeHexColor(raw, fallback = "#71e3ed") {
+  const s = String(raw || "").trim();
+  return /^#[0-9a-f]{3,8}$/i.test(s) ? s : fallback;
+}
+
+function safeAvatarDataUrl(raw) {
+  const s = String(raw || "").trim();
+  return /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(s) ? s : "";
+}
+
+function buildQrSvg(text, cellSize = 6) {
+  try {
+    if (typeof window.qrcode !== "function") return "";
+    const qr = window.qrcode(0, "M");
+    qr.addData(String(text || ""));
+    qr.make();
+    return qr.createSvgTag(cellSize, 2);
+  } catch (_) {
+    return "";
+  }
+}
+
 function openKeyboardShortcutsSheet() {
   const row = (keys, desc) => `
     <div class="order-item" style="padding:7px 10px;">

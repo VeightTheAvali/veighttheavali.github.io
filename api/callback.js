@@ -4,12 +4,18 @@ export default async function handler(request, response) {
   const savedState = cookies.match(/(?:^|;\s*)spotify_state=([^;]+)/)?.[1];
 
   if (error) {
-    response.status(400).send(`Spotify authorization failed: ${error}`);
+    response
+      .status(400)
+      .setHeader("Content-Type", "text/plain; charset=utf-8")
+      .send(`Spotify authorization failed: ${String(error)}`);
     return;
   }
 
   if (!code || !state || state !== savedState) {
-    response.status(400).send("Invalid Spotify authorization state.");
+    response
+      .status(400)
+      .setHeader("Content-Type", "text/plain; charset=utf-8")
+      .send("Invalid Spotify authorization state.");
     return;
   }
 
@@ -35,11 +41,13 @@ export default async function handler(request, response) {
   }
 
   const tokens = await tokenResponse.json();
+  const safeToken = String(tokens.refresh_token || "No refresh token was returned.")
+    .replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
   response
     .status(200)
     .setHeader("Content-Type", "text/html; charset=utf-8")
     .send(`<h1>Spotify connected</h1>
       <p>Add this refresh token to the Vercel environment variable
       <code>SPOTIFY_REFRESH_TOKEN</code>, then redeploy:</p>
-      <pre>${tokens.refresh_token || "No refresh token was returned."}</pre>`);
+      <pre>${safeToken}</pre>`);
 }

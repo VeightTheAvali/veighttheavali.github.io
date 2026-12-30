@@ -8,6 +8,8 @@ const allowedOrigins = new Set([
   "http://veight.dev"
 ]);
 
+let moodTableInitialized = false;
+
 export default async function handler(request, response) {
   const origin = request.headers.origin;
   if (allowedOrigins.has(origin)) {
@@ -27,7 +29,15 @@ export default async function handler(request, response) {
     return;
   }
 
-  const {username, password, mood} = request.body || {};
+  let body;
+  try {
+    body = request.body || {};
+  } catch (_) {
+    response.status(400).json({error: "Invalid JSON body."});
+    return;
+  }
+
+  const {username, password, mood} = body;
   if (
     typeof username !== "string" ||
     typeof password !== "string" ||
@@ -63,17 +73,16 @@ export default async function handler(request, response) {
     }
 
     const sql = neon(connectionString);
-    await sql`
-      CREATE TABLE IF NOT EXISTS mood_status (
-        id INTEGER PRIMARY KEY,
-        mood TEXT NOT NULL,
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
-    `;
-    await sql`
-      ALTER TABLE mood_status
-      ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    `;
+    if (!moodTableInitialized) {
+      await sql`
+        CREATE TABLE IF NOT EXISTS mood_status (
+          id INTEGER PRIMARY KEY,
+          mood TEXT NOT NULL,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `;
+      moodTableInitialized = true;
+    }
     const result = await sql`
       INSERT INTO mood_status (id, mood, updated_at)
       VALUES (1, ${mood.trim()}, NOW())

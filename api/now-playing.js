@@ -44,13 +44,17 @@ export default async function handler(request, response) {
   }
 
   const playingData = await playingResponse.json();
-  const item = playingData.item;
+  const item = playingData?.item;
+  if (!playingData?.is_playing || !item || !Array.isArray(item.artists)) {
+    response.status(200).json({playing: false});
+    return;
+  }
   response.status(200).json({
     playing: true,
     title: item.name,
     artist: item.artists.map(artist => artist.name).join(", "),
     progressMs: playingData.progress_ms,
     durationMs: item.duration_ms,
-    url: item.external_urls.spotify
+    url: item.external_urls?.spotify || ""
   });
 }

@@ -239,10 +239,10 @@ let eloCacheResult = null;
 
 function getEloCacheSignature() {
   const cm = state.completedMatches || [];
-  const first = cm[0];
-  const last = cm[cm.length - 1];
+  const ids = cm.map(m => m.id).join(",");
   const pSig = (state.players || []).map(p => p.id).join(",");
-  return `${cm.length}|${first ? first.id : ""}|${last ? last.id : ""}|${pSig}`;
+  const cfgSig = typeof ui !== "undefined" && ui.account?.eloConfig ? JSON.stringify(ui.account.eloConfig) : "";
+  return `${cm.length}|${ids}|${pSig}|${cfgSig}`;
 }
 
 function computeAllEloData() {
@@ -459,10 +459,12 @@ function getAdminMatchEloBreakdown(matchId) {
     const gA = m.globalEloDelta[pA.id], gB = m.globalEloDelta[pB.id];
     const localData = computeAllEloData();
     const localBd = localData.matchDeltas[matchId]?._breakdown;
-    const histA = (getPlayerElo(pA.id).history || []).findIndex(h => h.matchId === matchId);
-    const histB = (getPlayerElo(pB.id).history || []).findIndex(h => h.matchId === matchId);
-    const mCountA = histA >= 0 ? histA : Math.max(0, (getPlayerElo(pA.id).matches || 1) - 1);
-    const mCountB = histB >= 0 ? histB : Math.max(0, (getPlayerElo(pB.id).matches || 1) - 1);
+    const eloA = getPlayerElo(pA.id), eloB = getPlayerElo(pB.id);
+    const arrA = eloA.history || [], arrB = eloB.history || [];
+    const histA = arrA.findIndex(h => h.matchId === matchId);
+    const histB = arrB.findIndex(h => h.matchId === matchId);
+    const mCountA = histA >= 0 ? Math.max(0, (eloA.matches || arrA.length) - arrA.length + histA) : Math.max(0, (eloA.matches || 1) - 1);
+    const mCountB = histB >= 0 ? Math.max(0, (eloB.matches || arrB.length) - arrB.length + histB) : Math.max(0, (eloB.matches || 1) - 1);
     const step = calculateMatchEloStep(gA.before, mCountA, gB.before, mCountB, m);
     return {
       isGlobal: true,

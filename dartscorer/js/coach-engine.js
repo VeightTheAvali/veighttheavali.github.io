@@ -130,15 +130,20 @@ function computeClutchAnalytics(playerId) {
     const is2P = (m.players || []).length === 2;
     const legGoal = legsNeededToWin(m.config || { legsTarget: 3, formatType: "firstTo" });
 
-    // Deciding leg tracking (in 2P matches where both reached legGoal - 1)
-    if (is2P && Array.isArray(m.legHistory) && m.legHistory.length) {
-      let w0 = 0, w1 = 0;
+    // Deciding leg tracking (per-set, accounting for twoClearLegs)
+    if (is2P && Array.isArray(m.legHistory) && m.legHistory.length && !m.config?.twoClearLegs) {
+      let w0 = 0, w1 = 0, curSet = null;
       const p0 = m.players[0].id, p1 = m.players[1].id;
       for (const lh of m.legHistory) {
+        const sNum = lh.setNumber || 1;
+        if (curSet !== null && sNum !== curSet) { w0 = 0; w1 = 0; }
+        curSet = sNum;
         if (legGoal > 1 && w0 === legGoal - 1 && w1 === legGoal - 1) {
-          if (playerId === "all" || playerId === p0 || playerId === p1) {
+          if (playerId === p0 || playerId === p1) {
             decidersPlayed++;
-            if (playerId === "all" || lh.winnerId === playerId) decidersWon++;
+            if (lh.winnerId === playerId) decidersWon++;
+          } else if (playerId === "all") {
+            decidersPlayed++;
           }
         }
         if (lh.winnerId === p0) w0++;
@@ -216,7 +221,7 @@ function computeClutchAnalytics(playerId) {
   return {
     decidersPlayed,
     decidersWon,
-    deciderPct: decidersPlayed ? (decidersWon / decidersPlayed) * 100 : null,
+    deciderPct: playerId !== "all" && decidersPlayed ? (decidersWon / decidersPlayed) * 100 : null,
     lastDartAtt,
     lastDartHits,
     lastDartPct: lastDartAtt ? (lastDartHits / lastDartAtt) * 100 : null,
@@ -244,7 +249,7 @@ function computeActivityStreakDays(playerId) {
     if (playerId === "all" || m.players?.some(p => p.id === playerId)) addTs(m.completedAt || m.createdAt);
   });
   (state.practiceHistory || []).forEach(h => {
-    if (playerId === "all" || h.playerId === playerId) addTs(h.ts);
+    if (playerId === "all" || h.playerId === playerId) addTs(h.completedAt || h.ts);
   });
   if (!days.size) return { current: 0, best: 0 };
 
@@ -291,7 +296,7 @@ function computePlayerBadges(playerId) {
       if (st.c180 > 0) has180 = true;
       if (st.highCo >= 170) hasBigFish = true;
       if (st.highCo >= 100) hasTonCo = true;
-      if (st.bestLegDarts && st.bestLegDarts <= 15) hasSub15 = true;
+      if (st.bestLegDarts && st.bestLegDarts <= 15 && (m.config?.startScore || 501) >= 501) hasSub15 = true;
       totalBreaks += st.breaks || 0;
       totalTons += st.c100 || 0;
 

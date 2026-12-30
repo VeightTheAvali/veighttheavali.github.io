@@ -602,6 +602,10 @@ function initTVKeyboardShortcuts() {
     const tag = (e.target && e.target.tagName ? e.target.tagName.toUpperCase() : "");
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || e.target?.isContentEditable) return;
     const k = e.key.toLowerCase();
+    if (typeof tvWallState !== "undefined" && tvWallState.active) {
+      if (k === "f") { e.preventDefault(); toggleTVFullscreen(); }
+      return;
+    }
     if (k === "1") { e.preventDefault(); setTVLayout("clean"); }
     else if (k === "2") { e.preventDefault(); setTVLayout("stats"); }
     else if (k === "3") { e.preventDefault(); setTVLayout("hud"); }

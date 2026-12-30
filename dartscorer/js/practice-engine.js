@@ -419,7 +419,7 @@ function undoPracticeDart() {
     s.totalHits = h.totalHits; s.totalDarts = h.totalDarts;
     s.boardDarts = h.boardDarts.length > 1 ? h.boardDarts.slice(0, -1) : [];
     s.coords = s.coords.slice(0, h.coordsLen + s.boardDarts.length);
-    if (s.boardDarts.length > 0) s.rounds[s.roundIdx].hits = null;
+    if (s.rounds[s.roundIdx]) s.rounds[s.roundIdx].hits = null;
   } else if (s.type === "c121") {
     if (!s.history.length) { toast("Nothing to undo", "am"); return; }
     const h = s.history.pop();

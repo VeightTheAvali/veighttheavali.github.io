@@ -157,7 +157,7 @@ function executeGhostVisit(m, curP, info) {
     const val = rec.isBust ? 0 : Math.min(180, rec.points || 0);
     const rem = score - val;
     const outMode = m.config.outMode;
-    const invalidRem = rem < 0 || (rem === 1 && outMode !== "straight");
+    const invalidRem = rem < 0 || (rem === 1 && outMode !== "straight") || (rem === 0 && !isCheckoutPossible(score, outMode)) || (rem === 0 && !curP.startedIn);
     if (invalidRem) {
       commitKeypadVisit(0, 3, 0, true, false);
     } else if (rem === 0) {
@@ -464,7 +464,7 @@ function finishMatch(m, winnerId) {
       <button class="btn btn-sm btn-amber" onclick="openMatchCardSheet('${completed.id}')">${uiIcon("image", 13)} Card</button>
       <button class="btn btn-sm btn-ghost" onclick="closeSheet(); render();">Done</button>
     </div>
-    ${window.__lastFinishedMatchSnapshot?.id === completed.id && !completed.meta?.tourneyId ? `<button class="btn btn-xs btn-ghost btn-block mt-1" onclick="undoWinningVisit('${completed.id}')">${uiIcon("undo", 12)} Accidental Finish? Undo Winning Visit</button>` : ""}
+    ${window.__lastFinishedMatchSnapshot?.id === completed.id && !completed.meta?.tourneyId && !completed.meta?.koth ? `<button class="btn btn-xs btn-ghost btn-block mt-1" onclick="undoWinningVisit('${completed.id}')">${uiIcon("undo", 12)} Accidental Finish? Undo Winning Visit</button>` : ""}
   `);
 }
 

@@ -182,9 +182,13 @@ function recordCricketDart(target, mult, coord = null) {
       p.marks = emptyCricketMarks();
       p.points = 0;
     });
+    if (pl.memberIds && pl.memberIds.length > 1) {
+      pl.memberCursor = ((pl.memberCursor || 0) + 1) % pl.memberIds.length;
+    }
     m.visitDarts = [];
     m.currentTurnIndex = m.legStarterIndex;
     saveState();
+    broadcastTVState();
     render();
     return;
   }
@@ -201,10 +205,6 @@ function recordCricketDart(target, mult, coord = null) {
 function submitCricketTurnEarly() {
   const m = getActiveCricket();
   if (!m) return;
-  if (!m.visitDarts.length) {
-    recordCricketDart(0, 0);
-    return;
-  }
   pushCricketUndo(m);
   const pl = m.players[m.currentTurnIndex];
   const remaining = Math.max(0, 3 - m.visitDarts.length);

@@ -92,9 +92,10 @@ function computeViewerH2HAgainstUid(targetUid) {
 }
 
 function renderProfileAvatarHtml(pub, size = 64) {
-  const accent = pub.color || "#71e3ed";
-  if (pub.avatarDataUrl && pub.avatarDataUrl.startsWith("data:image/")) {
-    return `<div class="prof-avatar" style="width:${size}px;height:${size}px;border-color:${accent};"><img src="${pub.avatarDataUrl}" alt=""></div>`;
+  const accent = safeHexColor(pub.color, "#71e3ed");
+  const safeUrl = safeAvatarDataUrl(pub.avatarDataUrl);
+  if (safeUrl) {
+    return `<div class="prof-avatar" style="width:${size}px;height:${size}px;border-color:${accent};"><img src="${esc(safeUrl)}" alt=""></div>`;
   }
   if (pub.avatarEmoji) {
     return `<div class="prof-avatar prof-avatar-emoji" style="width:${size}px;height:${size}px;border-color:${accent};font-size:${Math.round(size * 0.52)}px;">${esc(pub.avatarEmoji)}</div>`;
@@ -109,16 +110,16 @@ function getResolvedAvatar(info) {
   const g = uid && ui.account?.globalEloMap ? ui.account.globalEloMap[uid] : null;
   const selfProf = uid && ui.account?.user?.uid === uid ? ui.account.profile : null;
   return {
-    dataUrl: info.avatarDataUrl || selfProf?.avatarDataUrl || g?.avatarDataUrl || "",
+    dataUrl: safeAvatarDataUrl(info.avatarDataUrl || selfProf?.avatarDataUrl || g?.avatarDataUrl || ""),
     emoji: info.avatarEmoji || selfProf?.avatarEmoji || g?.avatarEmoji || ""
   };
 }
 
 function renderAvatarDot(info, size = 22) {
-  const color = info?.color || "#71e3ed";
+  const color = safeHexColor(info?.color, "#71e3ed");
   const av = getResolvedAvatar(info);
-  if (av.dataUrl && av.dataUrl.startsWith("data:image/")) {
-    return `<span class="mini-avatar" style="width:${size}px;height:${size}px;border-color:${color};"><img src="${av.dataUrl}" alt=""></span>`;
+  if (av.dataUrl) {
+    return `<span class="mini-avatar" style="width:${size}px;height:${size}px;border-color:${color};"><img src="${esc(av.dataUrl)}" alt=""></span>`;
   }
   if (av.emoji) {
     return `<span class="mini-avatar mini-avatar-em" style="width:${size}px;height:${size}px;border-color:${color};font-size:${Math.round(size * 0.58)}px;">${esc(av.emoji)}</span>`;
@@ -176,12 +177,12 @@ async function openPublicProfile(targetUid) {
 
     const profile = {
       uid: targetUid,
-      handle: pub.handle || g.handle || "",
+      handle: cleanHandle(pub.handle || g.handle || ""),
       name: pub.name || g.name || "Player",
       nickname: pub.nickname || "",
       pronouns: pub.pronouns || "",
       bio: pub.bio || "",
-      color: pub.color || g.color || "#71e3ed",
+      color: safeHexColor(pub.color || g.color, "#71e3ed"),
       flag: pub.flag || g.flag || "",
       favDouble: pub.favDouble || "",
       sigCheckout: pub.sigCheckout || "",
@@ -190,7 +191,7 @@ async function openPublicProfile(targetUid) {
       gearSetup: pub.gearSetup || "",
       bannerId: pub.bannerId || "cyan",
       avatarEmoji: pub.avatarEmoji || "",
-      avatarDataUrl: pub.avatarDataUrl || "",
+      avatarDataUrl: safeAvatarDataUrl(pub.avatarDataUrl || ""),
       hideStats: !!pub.hideStats,
       publicStats: pub.publicStats || null
     };
@@ -339,7 +340,7 @@ async function openPublicProfile(targetUid) {
             const oppLegs = isP1 ? rm.legsB : rm.legsA;
             const delta = isP1 ? rm.p1Delta : rm.p2Delta;
             return `
-              <div class="order-item" style="${oppUid ? "cursor:pointer;" : ""}" ${oppUid ? `onclick="openPublicProfile('${oppUid}')"` : ""}>
+              <div class="order-item" style="${oppUid ? "cursor:pointer;" : ""}" ${oppUid ? `data-uid="${esc(oppUid)}" onclick="openPublicProfile(this.dataset.uid)"` : ""}>
                 <div class="row">
                   <span class="pill ${won ? "pill-em" : "pill-cr"}">${won ? "W" : "L"}</span>
                   ${renderAvatarDot(oppInfo, 24)}
@@ -356,8 +357,8 @@ async function openPublicProfile(targetUid) {
       ` : ""}
 
       <div class="grid-2 mt-1">
-        ${shareUrl ? `<button class="btn btn-sm" onclick="navigator.clipboard?.writeText('${esc(shareUrl)}').then(()=>toast('Profile link copied','em')).catch(()=>toast('Copy failed','am'))">${uiIcon("share", 13)} Share Profile</button>` : ""}
-        ${!isMe && !isSignedInAccount() ? `<button class="btn btn-sm btn-primary" onclick="closeSheet(); openAccountSheet();">${uiIcon("user", 13)} Sign In to Link</button>` : !isMe && !alreadyLinkedLocal && profile.handle ? `<button class="btn btn-sm btn-primary" onclick="openIncomingLinkParamSheet('${esc(profile.handle)}')">${uiIcon("link", 13)} Link Guest</button>` : !isMe ? `<button class="btn btn-sm btn-primary" onclick="openOnlineMatchSheet()">${uiIcon("radio", 13)} Online 1v1</button>` : `<button class="btn btn-sm btn-primary" onclick="openProfileEditor()">Edit Profile</button>`}
+        ${shareUrl ? `<button class="btn btn-sm" data-url="${esc(shareUrl)}" onclick="navigator.clipboard?.writeText(this.dataset.url).then(()=>toast('Profile link copied','em')).catch(()=>toast('Copy failed','am'))">${uiIcon("share", 13)} Share Profile</button>` : ""}
+        ${!isMe && !isSignedInAccount() ? `<button class="btn btn-sm btn-primary" onclick="closeSheet(); openAccountSheet();">${uiIcon("user", 13)} Sign In to Link</button>` : !isMe && !alreadyLinkedLocal && profile.handle ? `<button class="btn btn-sm btn-primary" data-handle="${esc(profile.handle)}" onclick="openIncomingLinkParamSheet(this.dataset.handle)">${uiIcon("link", 13)} Link Guest</button>` : !isMe ? `<button class="btn btn-sm btn-primary" onclick="openOnlineMatchSheet()">${uiIcon("radio", 13)} Online 1v1</button>` : `<button class="btn btn-sm btn-primary" onclick="openProfileEditor()">Edit Profile</button>`}
       </div>
     `);
   } catch (err) {

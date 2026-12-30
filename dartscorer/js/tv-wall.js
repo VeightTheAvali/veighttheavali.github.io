@@ -66,12 +66,21 @@ function syncTVWallUrl() {
 }
 
 function subscribeTVWallVenue(slug) {
-  if (!slug) return;
+  if (tvWallState.venueUnsub) {
+    try { tvWallState.venueUnsub(); } catch (_) {}
+    tvWallState.venueUnsub = null;
+  }
+  if (!slug) {
+    tvWallState.venueMeta = null;
+    return;
+  }
   initCloud().then(({ db }) => {
+    if (!tvWallState.active || tvWallState.venueSlug !== slug) return;
     const ref = db.ref(`venues/${slug}/meta`);
     const fn = ref.on("value", snap => {
+      if (!tvWallState.active || tvWallState.venueSlug !== slug) return;
       tvWallState.venueMeta = snap.val() || null;
-      if (tvWallState.active) renderTVWallView();
+      renderTVWallView();
     });
     tvWallState.venueUnsub = () => ref.off("value", fn);
   }).catch(() => {});
@@ -98,8 +107,10 @@ function addTVWallBoard(rawCode, skipUrlSync = false) {
   renderTVWallView();
 
   initCloud().then(({ db }) => {
+    if (!tvWallState.active || !tvWallState.boards.includes(board)) return;
     const ref = db.ref(`rooms/${code}/state`);
     const fn = ref.on("value", snap => {
+      if (!tvWallState.active || !tvWallState.boards.includes(board)) return;
       const text = snap.val();
       if (!text) {
         board.status = "waiting";
@@ -108,7 +119,7 @@ function addTVWallBoard(rawCode, skipUrlSync = false) {
         board.status = "live";
         try { board.payload = JSON.parse(text); } catch (_) { board.payload = null; }
       }
-      if (tvWallState.active) renderTVWallView();
+      renderTVWallView();
     }, () => {
       board.status = "error";
       if (tvWallState.active) renderTVWallView();
@@ -145,7 +156,7 @@ function openTVWallAddSheet() {
     </div>
     <div class="card">
       <div class="card-title"><span>Venue Branding (Optional)</span></div>
-      <form class="row" style="gap:6px;" onsubmit="event.preventDefault(); const sl=cleanVenueSlugWall(document.getElementById('wall-venue-slug').value); tvWallState.venueSlug=sl; if(sl) subscribeTVWallVenue(sl); else tvWallState.venueMeta=null; syncTVWallUrl(); renderTVWallView(); closeSheet();">
+      <form class="row" style="gap:6px;" onsubmit="event.preventDefault(); const sl=cleanVenueSlugWall(document.getElementById('wall-venue-slug').value); tvWallState.venueSlug=sl; subscribeTVWallVenue(sl); syncTVWallUrl(); renderTVWallView(); closeSheet();">
         <input class="input" id="wall-venue-slug" value="${esc(tvWallState.venueSlug || "")}" placeholder="e.g. bulls-eye-riviera">
         <button type="submit" class="btn btn-sm">Apply</button>
       </form>
@@ -165,43 +176,59 @@ function renderTVWallTile(board, idx) {
     </div>
   `;
 
-  if (p && p.mode === "x01" && Array.isArray(p.players)) {
+  const m = p && p.match ? p.match : null;
+  const formatLabel = m && m.config
+    ? `${m.config.startScore || 501} ${m.config.outMode === "straight" ? "SO" : m.config.outMode === "master" ? "MO" : "DO"} · ${m.config.formatType === "bestOf" ? "BO" : "FT"}${m.config.legsTarget || 1}`
+    : (p?.formatLabel || "");
+
+  if (p && (p.status === "active" || p.mode === "x01") && m && Array.isArray(m.players)) {
+    const setsTarget = m.config?.setsTarget || 1;
     bodyHTML = `
       <div class="tv-wall-players">
-        ${p.players.slice(0, 4).map(pl => `
-          <div class="tv-wall-prow ${pl.isActive ? "active" : ""}" style="--p-accent:${pl.color || "#71e3ed"};">
-            <div class="tv-wall-pinfo">
-              <div class="tv-wall-pname">
-                <span class="dot" style="background:${pl.color || "#71e3ed"}; width:10px; height:10px;"></span>
-                <span>${esc(pl.name)}</span>
-                ${pl.isStarter ? `<span class="starter-mark"></span>` : ""}
+        ${m.players.slice(0, 4).map((pl, pIdx) => {
+          const isAct = pIdx === m.currentTurnIndex;
+          const isStart = pIdx === m.legStarterIndex;
+          const st = m.stats && m.stats[pl.id] ? m.stats[pl.id] : {};
+          const avg3 = typeof st.avg3 === "number" ? st.avg3 : (typeof pl.avg3 === "number" ? pl.avg3 : 0);
+          const scoreVal = pl.liveScore !== undefined ? pl.liveScore : pl.score;
+          const col = safeHexColor(pl.color, "#71e3ed");
+          return `
+            <div class="tv-wall-prow ${isAct ? "active" : ""}" style="--p-accent:${col};">
+              <div class="tv-wall-pinfo">
+                <div class="tv-wall-pname">
+                  <span class="dot" style="background:${col}; width:10px; height:10px;"></span>
+                  <span>${esc(pl.name)}</span>
+                  ${isStart ? `<span class="starter-mark"></span>` : ""}
+                </div>
+                <div class="tv-wall-pmeta num">
+                  <span>3DA ${Number(avg3 || 0).toFixed(1)}</span>
+                  ${pl.checkout ? `<span class="pill pill-em" style="padding:1px 6px; font-size:11px;">${esc(pl.checkout)}</span>` : pl.lastVisit !== null && pl.lastVisit !== undefined ? `<span>Last: ${pl.lastVisit}</span>` : ""}
+                </div>
               </div>
-              <div class="tv-wall-pmeta num">
-                <span>3DA ${Number(pl.avg3 || 0).toFixed(1)}</span>
-                ${pl.checkout ? `<span class="pill pill-em" style="padding:1px 6px; font-size:11px;">${esc(pl.checkout)}</span>` : pl.lastVisit !== null && pl.lastVisit !== undefined ? `<span>Last: ${pl.lastVisit}</span>` : ""}
+              <div class="tv-wall-pscore-col num">
+                <div class="tv-wall-legs">
+                  ${setsTarget > 1 ? `<span class="leg-badge" style="--p-accent:${col};"><span class="lbl">S</span>${pl.setsWon || 0}</span>` : ""}
+                  <span class="leg-badge" style="--p-accent:${col};"><span class="lbl">L</span>${pl.legsWon || 0}</span>
+                </div>
+                <div class="tv-wall-score">${scoreVal}</div>
               </div>
             </div>
-            <div class="tv-wall-pscore-col num">
-              <div class="tv-wall-legs">
-                ${p.setsTarget > 1 ? `<span class="leg-badge" style="--p-accent:${pl.color};"><span class="lbl">S</span>${pl.setsWon}</span>` : ""}
-                <span class="leg-badge" style="--p-accent:${pl.color};"><span class="lbl">L</span>${pl.legsWon}</span>
-              </div>
-              <div class="tv-wall-score">${pl.score}</div>
-            </div>
-          </div>
-        `).join("")}
+          `;
+        }).join("")}
       </div>
     `;
-  } else if (p && p.mode === "finished" && Array.isArray(p.players)) {
-    const w = p.players.find(x => x.id === p.winnerId) || p.players[0];
+  } else if (p && (p.status === "finished" || p.mode === "finished") && m && Array.isArray(m.players)) {
+    const winId = p.winner?.id || p.winnerId || m.winnerId;
+    const w = m.players.find(x => x.id === winId) || p.winner || m.players[0];
+    const wCol = safeHexColor(w?.color, "#71e3ed");
     bodyHTML = `
       <div class="tv-wall-empty">
         <span class="pill pill-em mb-1">MATCH COMPLETE</span>
-        <div class="fw-black" style="font-size:26px; color:${w?.color || "var(--accent)"};">🏆 ${esc(w?.name || "Winner")}</div>
-        <div class="text-sm muted num mt-1">${p.players.map(x => `${esc(x.name)} ${x.legsWon}L`).join(" · ")}</div>
+        <div class="fw-black" style="font-size:26px; color:${wCol};">🏆 ${esc(w?.name || "Winner")}</div>
+        <div class="text-sm muted num mt-1">${m.players.map(x => `${esc(x.name)} ${x.legsWon || 0}L`).join(" · ")}</div>
       </div>
     `;
-  } else if (p && p.mode === "idle") {
+  } else if (p && (p.status === "idle" || p.mode === "idle")) {
     bodyHTML = `
       <div class="tv-wall-empty">
         <span class="pill">READY</span>
@@ -218,7 +245,7 @@ function renderTVWallTile(board, idx) {
           <span class="dot" style="background:${statusColor}; width:8px; height:8px;"></span>
           <span class="fw-black" style="font-size:13px; letter-spacing:0.04em;">BOARD ${idx + 1}</span>
           <span class="pill num" style="font-size:11px;">${esc(board.code)}</span>
-          ${p?.formatLabel ? `<span class="text-xs muted num">${esc(p.formatLabel)}</span>` : ""}
+          ${formatLabel ? `<span class="text-xs muted num">${esc(formatLabel)}</span>` : ""}
         </div>
         <div class="row" style="gap:6px;">
           <span class="text-xs muted num">${statusText}</span>

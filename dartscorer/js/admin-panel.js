@@ -145,8 +145,13 @@ async function adminExecuteSeasonReset(seasonName, mode, awardChamp) {
   if (!isAdminAccount()) return;
   try {
     const { db } = await ensureFirebaseApp();
-    const curElo = adminState.data.globalElo || {};
-    const curMatches = adminState.data.globalEloMatches || {};
+    // Always fetch fresh snapshots right before archiving & resetting
+    const [eloSnap, mSnap] = await Promise.all([
+      db.ref("globalElo").once("value"),
+      db.ref("globalEloMatches").once("value")
+    ]);
+    const curElo = eloSnap.val() || {};
+    const curMatches = mSnap.val() || {};
     const provTarget = getProvisionalTarget();
     const standings = Object.values(curElo)
       .filter(r => r && r.uid)
@@ -316,6 +321,10 @@ async function adminUpdateUserHandle(targetUid, rawNew) {
     const p = adminState.data.publicProfiles[targetUid] || {};
     const g = adminState.data.globalElo[targetUid] || {};
     const oldHandle = cleanHandle(p.handle || g.handle || "");
+    if (oldHandle === "veight" && newHandle !== "veight") {
+      toast("Cannot release or rename the primary @veight admin handle", "cr");
+      return;
+    }
 
     if (newHandle && newHandle !== oldHandle) {
       const existing = await db.ref(`handles/${newHandle}`).once("value");
@@ -369,7 +378,9 @@ async function adminClearStaleRooms() {
     });
     Object.entries(adminState.data.rooms || {}).forEach(([code, r]) => {
       const screens = r && r.screens ? Object.keys(r.screens).length : 0;
-      if (screens === 0) {
+      let stateTs = 0;
+      try { stateTs = r && r.state ? (JSON.parse(r.state).ts || 0) : 0; } catch (_) {}
+      if (screens === 0 && (!stateTs || stateTs < cutoff)) {
         updates[`rooms/${code}`] = null;
         count++;
       }
@@ -406,16 +417,16 @@ function renderAdminUsersRowsHTML() {
     .sort((a, b) => b.rating - a.rating || b.matches - a.matches);
 
   return rows.length ? rows.map(u => `
-    <div class="order-item" style="border-left:3px solid ${u.color};">
+    <div class="order-item" style="border-left:3px solid ${safeHexColor(u.color, "#71e3ed")};">
       <div style="min-width:0; flex:1;">
         <div class="fw-bold text-sm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-          ${esc(u.name)} ${u.handle ? `<span class="muted">@${esc(u.handle)}</span>` : ""} ${u.specialBadges.join("")}
+          ${esc(u.name)} ${u.handle ? `<span class="muted">@${esc(u.handle)}</span>` : ""} ${u.specialBadges.map(b => esc(b)).join("")}
         </div>
         <div class="text-xs muted num">Elo ${u.rating} · ${u.matches} rated</div>
       </div>
       <div class="row" style="gap:4px; flex-shrink:0;">
-        <button class="btn btn-xs btn-ghost" onclick="openAdminBadgeEditor('${u.uid}')">Badges</button>
-        <button class="btn btn-xs btn-ghost" onclick="openAdminHandleEditor('${u.uid}')">@</button>
+        <button class="btn btn-xs btn-ghost" data-uid="${esc(u.uid)}" onclick="openAdminBadgeEditor(this.dataset.uid)">Badges</button>
+        <button class="btn btn-xs btn-ghost" data-uid="${esc(u.uid)}" onclick="openAdminHandleEditor(this.dataset.uid)">@</button>
       </div>
     </div>
   `).join("") : `<div class="card text-xs muted">No matching users.</div>`;
@@ -583,7 +594,7 @@ function renderAdminPanel() {
               <div class="fw-bold text-sm num">${esc(code)} <span class="pill ${r.status === "playing" ? "pill-em" : r.status === "waiting" ? "pill-am" : ""}">${esc(r.status || "?")}</span></div>
               <div class="text-xs muted">${esc(r.host?.name || "Host")} vs ${esc(r.guest?.name || "Waiting…")}</div>
             </div>
-            <button class="btn btn-xs btn-danger" onclick="adminForceCloseRoom('onlineMatches','${esc(code)}')">Close</button>
+            <button class="btn btn-xs btn-danger" data-code="${esc(code)}" onclick="adminForceCloseRoom('onlineMatches', this.dataset.code)">Close</button>
           </div>
         `).join("") : `<div class="text-xs muted">No active online matches.</div>`}
       </div>
@@ -597,7 +608,7 @@ function renderAdminPanel() {
                 <div class="fw-bold text-sm num">${esc(code)}</div>
                 <div class="text-xs muted num">${screens} screen${screens === 1 ? "" : "s"} connected</div>
               </div>
-              <button class="btn btn-xs btn-danger" onclick="adminForceCloseRoom('rooms','${esc(code)}')">Close</button>
+              <button class="btn btn-xs btn-danger" data-code="${esc(code)}" onclick="adminForceCloseRoom('rooms', this.dataset.code)">Close</button>
             </div>
           `;
         }).join("") : `<div class="text-xs muted">No active TV rooms.</div>`}

@@ -117,7 +117,11 @@ function deletePlayer(pid) {
           name: removed.name,
           color: removed.color,
           flag: removed.flag || "",
-          seed: removed.seed || ""
+          seed: removed.seed || "",
+          linkedUid: removed.linkedUid || "",
+          linkedHandle: removed.linkedHandle || "",
+          avatarDataUrl: removed.avatarDataUrl || "",
+          avatarEmoji: removed.avatarEmoji || ""
         });
       }
       state.players = state.players.filter(x => x.id !== pid);

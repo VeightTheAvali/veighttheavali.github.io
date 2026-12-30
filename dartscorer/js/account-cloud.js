@@ -192,30 +192,37 @@ async function ensureMyGlobalEloProfile(db, profile) {
   if (!profile || !profile.uid) return;
   const ref = db.ref(`globalElo/${profile.uid}`);
   const snap = await ref.once("value");
-  const cur = snap.val() || {};
+  const cur = snap.val();
   const sp = typeof getSelfPlayer === "function" ? getSelfPlayer() : null;
   const myBadges = sp && typeof computePlayerBadges === "function"
     ? computePlayerBadges(sp.id).filter(b => b.unlocked).map(b => b.icon)
-    : (Array.isArray(cur.badges) ? cur.badges : []);
-  await ref.set({
+    : (Array.isArray(cur?.badges) ? cur.badges : []);
+  const metaPatch = {
     uid: profile.uid,
-    handle: profile.handle || cur.handle || "",
-    name: profile.name || cur.name || "Player",
-    color: profile.color || cur.color || "#71e3ed",
-    flag: profile.flag !== undefined ? (profile.flag || "") : (cur.flag || ""),
-    avatarDataUrl: profile.avatarDataUrl !== undefined ? (profile.avatarDataUrl || "") : (cur.avatarDataUrl || ""),
-    avatarEmoji: profile.avatarEmoji !== undefined ? (profile.avatarEmoji || "") : (cur.avatarEmoji || ""),
-    rating: typeof cur.rating === "number" ? cur.rating : ELO_START,
-    peak: typeof cur.peak === "number" ? cur.peak : (typeof cur.rating === "number" ? cur.rating : ELO_START),
-    matches: cur.matches || 0,
-    wins: cur.wins || 0,
-    lastDelta: cur.lastDelta || 0,
-    lastMatchId: cur.lastMatchId || "",
-    history: Array.isArray(cur.history) ? cur.history : [],
+    handle: profile.handle || cur?.handle || "",
+    name: profile.name || cur?.name || "Player",
+    color: safeHexColor(profile.color || cur?.color, "#71e3ed"),
+    flag: profile.flag !== undefined ? (profile.flag || "") : (cur?.flag || ""),
+    avatarDataUrl: safeAvatarDataUrl(profile.avatarDataUrl !== undefined ? (profile.avatarDataUrl || "") : (cur?.avatarDataUrl || "")),
+    avatarEmoji: profile.avatarEmoji !== undefined ? (profile.avatarEmoji || "") : (cur?.avatarEmoji || ""),
     badges: myBadges,
-    specialBadges: Array.isArray(cur.specialBadges) ? cur.specialBadges : [],
     updatedAt: Date.now()
-  });
+  };
+  if (cur && typeof cur === "object") {
+    // Update metadata only so concurrent Elo submissions are never clobbered
+    await ref.update(metaPatch);
+  } else {
+    await ref.set({
+      ...metaPatch,
+      rating: ELO_START,
+      peak: ELO_START,
+      matches: 0,
+      wins: 0,
+      lastDelta: 0,
+      lastMatchId: "",
+      history: []
+    });
+  }
 }
 
 async function processGlobalEloSubmission(entry) {
@@ -435,7 +442,13 @@ function queueGlobalEloForMatch(completedMatch) {
 function remapPlayerIdInX01Match(m, oldId, newId) {
   if (!m || oldId === newId) return;
   if (Array.isArray(m.players)) {
-    m.players.forEach(p => { if (p.id === oldId) p.id = newId; });
+    const hasNew = m.players.some(p => p.id === newId);
+    m.players.forEach(p => {
+      if (p.id === oldId && !hasNew) p.id = newId;
+      if (Array.isArray(p.memberIds)) {
+        p.memberIds = Array.from(new Set(p.memberIds.map(mid => mid === oldId ? newId : mid)));
+      }
+    });
   }
   if (Array.isArray(m.visits)) {
     m.visits.forEach(v => { if (v.playerId === oldId) v.playerId = newId; });
@@ -446,13 +459,23 @@ function remapPlayerIdInX01Match(m, oldId, newId) {
       if (l.starterId === oldId) l.starterId = newId;
     });
   }
+  if (m.globalEloDelta && m.globalEloDelta[oldId] && !m.globalEloDelta[newId]) {
+    m.globalEloDelta[newId] = m.globalEloDelta[oldId];
+    delete m.globalEloDelta[oldId];
+  }
   if (m.winnerId === oldId) m.winnerId = newId;
 }
 
 function remapPlayerIdInCricketMatch(m, oldId, newId) {
   if (!m || oldId === newId) return;
   if (Array.isArray(m.players)) {
-    m.players.forEach(p => { if (p.id === oldId) p.id = newId; });
+    const hasNew = m.players.some(p => p.id === newId);
+    m.players.forEach(p => {
+      if (p.id === oldId && !hasNew) p.id = newId;
+      if (Array.isArray(p.memberIds)) {
+        p.memberIds = Array.from(new Set(p.memberIds.map(mid => mid === oldId ? newId : mid)));
+      }
+    });
   }
   if (m.winnerId === oldId) m.winnerId = newId;
 }
@@ -464,6 +487,26 @@ function remapPlayerIdEverywhere(oldId, newId) {
   (state.savedCricketMatches || []).forEach(m => remapPlayerIdInCricketMatch(m, oldId, newId));
   (state.completedCricketMatches || []).forEach(m => remapPlayerIdInCricketMatch(m, oldId, newId));
   (state.practiceHistory || []).forEach(h => { if (h.playerId === oldId) h.playerId = newId; });
+  if (state.koth) {
+    const k = state.koth;
+    if (k.kingId === oldId) k.kingId = newId;
+    if (k.challengerId === oldId) k.challengerId = newId;
+    if (k.bestStreakPlayerId === oldId) k.bestStreakPlayerId = newId;
+    if (Array.isArray(k.queue)) k.queue = Array.from(new Set(k.queue.map(id => id === oldId ? newId : id)));
+    if (k.stats && k.stats[oldId]) {
+      k.stats[newId] = k.stats[newId] || k.stats[oldId];
+      delete k.stats[oldId];
+    }
+    if (Array.isArray(k.history)) {
+      k.history.forEach(h => {
+        if (h.winnerId === oldId) h.winnerId = newId;
+        if (h.loserId === oldId) h.loserId = newId;
+      });
+    }
+  }
+  if (ui.tourney?.draft?.playerIds) {
+    ui.tourney.draft.playerIds = Array.from(new Set(ui.tourney.draft.playerIds.map(id => id === oldId ? newId : id)));
+  }
   const remapFx = (fx) => {
     if (!fx) return;
     if (fx.p1 === oldId) fx.p1 = newId;
@@ -635,7 +678,7 @@ async function claimUniqueHandle(db, uid, desiredRaw, oldHandle = "") {
     const ref = db.ref("handles/" + candidate);
     const snap = await ref.once("value");
     if (!snap.exists() || snap.val() === uid) {
-      await ref.set(uid);
+      if (!snap.exists()) await ref.set(uid);
       if (prev && prev !== candidate) {
         db.ref("handles/" + prev).remove().catch(() => {});
       }
@@ -1380,12 +1423,14 @@ async function onSignedInUser(fbUser) {
   refreshAccountUI();
 
   try {
-    const [profSnap, dataSnap] = await Promise.all([
+    const [profSnap, dataSnap, pubSnap] = await Promise.all([
       db.ref(`users/${uid}/profile`).once("value"),
-      db.ref(`users/${uid}/syncData`).once("value")
+      db.ref(`users/${uid}/syncData`).once("value"),
+      db.ref(`publicProfiles/${uid}`).once("value")
     ]);
 
     let profile = profSnap.val();
+    const pubLive = pubSnap.val();
     const pendingSignup = window.__pendingSignupProfile || null;
     window.__pendingSignupProfile = null;
 
@@ -1411,6 +1456,10 @@ async function onSignedInUser(fbUser) {
         db.ref(`users/${uid}/profile`).set(profile),
         db.ref(`publicProfiles/${uid}`).set(buildPublicProfile(profile))
       ]);
+    } else if (pubLive && typeof pubLive.handle === "string" && pubLive.handle !== profile.handle) {
+      // Reconcile if an admin moderated this user's handle
+      profile.handle = pubLive.handle;
+      await db.ref(`users/${uid}/profile/handle`).set(profile.handle).catch(() => {});
     } else if (!profile.handle) {
       profile.handle = await claimUniqueHandle(db, uid, profile.name || fbUser.displayName || fbUser.email?.split("@")[0]);
       await Promise.all([
@@ -1421,14 +1470,44 @@ async function onSignedInUser(fbUser) {
 
     ui.account.profile = profile;
 
-    // Smart merge cloud syncData with local state
+    // Prevent cross-account local data pollution when switching between different accounts in the same browser
+    const meta = loadAccountMeta();
+    const switchedAccount = !!(meta.lastAccountUid && meta.lastAccountUid !== uid);
+    saveAccountMeta({ lastAccountUid: uid });
+
+    // Smart merge cloud syncData with local state (or replace cleanly if switching accounts)
     if (dataSnap.exists() && typeof dataSnap.val() === "string") {
       try {
         const cloudObj = JSON.parse(dataSnap.val());
-        mergeLocalAndCloudState(cloudObj);
+        if (switchedAccount) {
+          state.players = Array.isArray(cloudObj.players) && cloudObj.players.length ? cloudObj.players : createDefaultState().players;
+          state.archivedPlayers = Array.isArray(cloudObj.archivedPlayers) ? cloudObj.archivedPlayers : [];
+          state.completedMatches = Array.isArray(cloudObj.completedMatches) ? cloudObj.completedMatches : [];
+          state.completedCricketMatches = Array.isArray(cloudObj.completedCricketMatches) ? cloudObj.completedCricketMatches : [];
+          state.practiceHistory = Array.isArray(cloudObj.practiceHistory) ? cloudObj.practiceHistory : [];
+          state.tournaments = Array.isArray(cloudObj.tournaments) ? cloudObj.tournaments : [];
+          state.savedMatches = [];
+          state.savedCricketMatches = [];
+          state.koth = null;
+          if (typeof resetPlayerSelections === "function") resetPlayerSelections();
+        } else {
+          mergeLocalAndCloudState(cloudObj);
+        }
       } catch (e) {
         console.error("Failed to parse cloud syncData:", e);
       }
+    } else if (switchedAccount) {
+      const fresh = createDefaultState();
+      state.players = fresh.players;
+      state.archivedPlayers = [];
+      state.completedMatches = [];
+      state.completedCricketMatches = [];
+      state.practiceHistory = [];
+      state.tournaments = [];
+      state.savedMatches = [];
+      state.savedCricketMatches = [];
+      state.koth = null;
+      if (typeof resetPlayerSelections === "function") resetPlayerSelections();
     }
 
     // Ensure self player link if primaryPlayerId already exists in merged players
@@ -1485,6 +1564,7 @@ function initAccountSystem() {
   });
 
   ensureFirebaseApp().then(({ auth, db }) => {
+    auth.getRedirectResult().catch(() => {});
     startGlobalEloListener(db);
     auth.onAuthStateChanged(fbUser => {
       ui.account.ready = true;
@@ -1547,6 +1627,13 @@ async function submitEmailAuth(mode) {
 }
 
 async function signInWithGoogleAccount() {
+  if (window.location.protocol === "file:") {
+    ui.account.error = "Google Sign-In requires https:// (veight.dev) or localhost. Open the live site or use Email/Password.";
+    toast(ui.account.error, "am");
+    if (accountSheetOpen) openAccountSheet();
+    return;
+  }
+
   ui.account.busy = true;
   ui.account.error = "";
   openAccountSheet();
@@ -1555,9 +1642,21 @@ async function signInWithGoogleAccount() {
     const { auth } = await ensureFirebaseApp();
     window.__justSignedInExplicitly = true;
     const provider = new firebase.auth.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
     await auth.signInWithPopup(provider);
     toast("Signed in with Google", "em");
   } catch (err) {
+    if (err?.code === "auth/popup-blocked") {
+      try {
+        const { auth } = await ensureFirebaseApp();
+        const provider = new firebase.auth.GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: "select_account" });
+        await auth.signInWithRedirect(provider);
+        return;
+      } catch (redErr) {
+        err = redErr;
+      }
+    }
     window.__justSignedInExplicitly = false;
     ui.account.error = friendlyAuthError(err);
     if (err?.code !== "auth/popup-closed-by-user") toast(ui.account.error, "cr");
@@ -2142,8 +2241,10 @@ async function recalculateGlobalEloFromHistory() {
         uid: targetUid,
         handle: pubProfiles[targetUid].handle || cur.handle || "",
         name: pubProfiles[targetUid].name || cur.name || "Player",
-        color: pubProfiles[targetUid].color || cur.color || "#71e3ed",
-        flag: pubProfiles[targetUid].flag || cur.flag || "",
+        color: safeHexColor(pubProfiles[targetUid].color || cur.color, "#71e3ed"),
+        flag: pubProfiles[targetUid].flag !== undefined ? (pubProfiles[targetUid].flag || "") : (cur.flag || ""),
+        avatarDataUrl: safeAvatarDataUrl(pubProfiles[targetUid].avatarDataUrl !== undefined ? (pubProfiles[targetUid].avatarDataUrl || "") : (cur.avatarDataUrl || "")),
+        avatarEmoji: pubProfiles[targetUid].avatarEmoji !== undefined ? (pubProfiles[targetUid].avatarEmoji || "") : (cur.avatarEmoji || ""),
         rating: ELO_START,
         peak: ELO_START,
         matches: 0,
@@ -2152,6 +2253,7 @@ async function recalculateGlobalEloFromHistory() {
         lastMatchId: "",
         history: [],
         badges: Array.isArray(cur.badges) ? cur.badges : [],
+        specialBadges: Array.isArray(cur.specialBadges) ? cur.specialBadges : [],
         updatedAt: Date.now()
       });
     }

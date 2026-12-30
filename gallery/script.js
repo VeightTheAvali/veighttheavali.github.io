@@ -198,18 +198,23 @@ function renderGallery(entries, targetId, emptyMessage) {
     return;
   }
 
+  const escHtml = (str) => String(str || "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+  const safeHref = (url) => (/^https?:\/\//i.test(String(url || "")) ? escHtml(url) : "#");
+
   target.innerHTML = entries.map((art, index) => {
+    const titleEsc = escHtml(art.title);
+    const artistEsc = escHtml(art.artist);
     const artist = art.artistUrl
-      ? `<a href="${art.artistUrl}" target="_blank" rel="noreferrer">${art.artist}</a>`
-      : art.artist;
+      ? `<a href="${safeHref(art.artistUrl)}" target="_blank" rel="noreferrer">${artistEsc}</a>`
+      : artistEsc;
 
     return `
       <article class="art-card">
-        <button class="art-image-link" type="button" data-gallery="${targetId}" data-gallery-index="${index}" aria-label="Open ${art.title} in full resolution">
-          <img src="${getThumbnailPath(art.image)}" alt="${art.title}" loading="lazy">
+        <button class="art-image-link" type="button" data-gallery="${escHtml(targetId)}" data-gallery-index="${index}" aria-label="Open ${titleEsc} in full resolution">
+          <img src="${escHtml(getThumbnailPath(art.image))}" alt="${titleEsc}" loading="lazy">
         </button>
         <div class="art-info">
-          <h3 class="art-title">${art.title}</h3>
+          <h3 class="art-title">${titleEsc}</h3>
           <div class="art-artist">by ${artist}</div>
         </div>
       </article>
@@ -259,7 +264,7 @@ closeImageModal.addEventListener("click", closeFullResolutionImage);
 previousImage.addEventListener("click", () => showImage(currentImageIndex - 1));
 nextImage.addEventListener("click", () => showImage(currentImageIndex + 1));
 imageModal.addEventListener("click", event => {
-  if (event.target === imageModal) {
+  if (event.target === imageModal || event.target.classList.contains("image-modal-content")) {
     closeFullResolutionImage();
   }
 });

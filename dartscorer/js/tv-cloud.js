@@ -5,27 +5,30 @@
 
 let cloudReady = null;
 
-// Start Firebase once; reuse signed-in official account if present, otherwise sign in anonymously.
+// Start Firebase once; always return the current auth UID (reuses official account if signed in).
 function initCloud() {
-  if (cloudReady) return cloudReady;
-  cloudReady = new Promise((resolve, reject) => {
-    const started = Date.now();
-    const check = () => {
-      // SDK scripts use "defer", so they can load after this file
-      if (window.firebase && firebase.auth && firebase.database) return resolve();
-      if (Date.now() - started > 8000) return reject(new Error("Firebase did not load (check internet)"));
-      setTimeout(check, 120);
-    };
-    check();
-  }).then(() => {
-    if (Object.values(FIREBASE_CONFIG).includes("PASTE_HERE")) throw new Error("Fill in js/firebase-config.js");
-    if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+  if (!cloudReady) {
+    cloudReady = new Promise((resolve, reject) => {
+      const started = Date.now();
+      const check = () => {
+        // SDK scripts use "defer", so they can load after this file
+        if (window.firebase && firebase.auth && firebase.database) return resolve();
+        if (Date.now() - started > 8000) return reject(new Error("Firebase did not load (check internet)"));
+        setTimeout(check, 120);
+      };
+      check();
+    }).then(() => {
+      if (Object.values(FIREBASE_CONFIG).includes("PASTE_HERE")) throw new Error("Fill in js/firebase-config.js");
+      if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+      return true;
+    });
+    cloudReady.catch(() => { cloudReady = null; }); // allow retry later
+  }
+  return cloudReady.then(() => {
     const current = firebase.auth().currentUser;
-    if (current) return { user: current };
-    return firebase.auth().signInAnonymously();
-  }).then(cred => ({ db: firebase.database(), uid: cred.user.uid }));
-  cloudReady.catch(() => { cloudReady = null; }); // allow retry later
-  return cloudReady;
+    if (current) return { db: firebase.database(), uid: current.uid };
+    return firebase.auth().signInAnonymously().then(cred => ({ db: firebase.database(), uid: cred.user.uid }));
+  });
 }
 
 function cleanRoomCode(raw) {

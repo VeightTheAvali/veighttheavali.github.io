@@ -7,6 +7,8 @@ const allowedOrigins = new Set([
   "http://veight.dev"
 ]);
 
+let moodTableInitialized = false;
+
 export default async function handler(request, response) {
   const origin = request.headers.origin;
   if (allowedOrigins.has(origin)) {
@@ -25,17 +27,16 @@ export default async function handler(request, response) {
     }
 
     const sql = neon(connectionString);
-    await sql`
-      CREATE TABLE IF NOT EXISTS mood_status (
-        id INTEGER PRIMARY KEY,
-        mood TEXT NOT NULL,
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      )
-    `;
-    await sql`
-      ALTER TABLE mood_status
-      ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    `;
+    if (!moodTableInitialized) {
+      await sql`
+        CREATE TABLE IF NOT EXISTS mood_status (
+          id INTEGER PRIMARY KEY,
+          mood TEXT NOT NULL,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `;
+      moodTableInitialized = true;
+    }
     const result = await sql`SELECT mood, updated_at FROM mood_status WHERE id = 1`;
     response.status(200).json({
       mood: result[0]?.mood || "vibing",

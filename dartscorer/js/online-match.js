@@ -158,6 +158,14 @@ async function joinOnlineMatch(rawCode) {
       if (room.status === "waiting") openOnlineLobbySheet(code, room.config);
       return;
     }
+    if (room.guest && room.guest.uid === me.uid) {
+      activeOnlineCode = code;
+      activeOnlineRole = "guest";
+      watchOnlineMatchRoom(db, code, "guest");
+      closeSheet();
+      toast(`Rejoined Online Room ${code}`, "em");
+      return;
+    }
     if (room.guest && room.guest.uid !== me.uid) {
       toast("This room already has 2 players", "am");
       return;
@@ -240,7 +248,8 @@ function applyRemoteOnlineMatchState(room, role) {
   if (existing && (existing.updatedAt || 0) >= (localCopy.updatedAt || 0) && existing.visits.length === localCopy.visits.length) {
     return;
   }
-  localCopy.undoStack = existing ? existing.undoStack : [];
+  // Clear stale local undoStack on remote updates so opponent undo can never pop 2-visits-old state
+  localCopy.undoStack = [];
   if (existingIdx >= 0) state.savedMatches[existingIdx] = localCopy;
   else state.savedMatches.unshift(localCopy);
 
@@ -273,6 +282,16 @@ function watchOnlineMatchRoom(db, code, role) {
   };
   ref.on("value", fn);
   onlineMatchUnsub = () => ref.off("value", fn);
+}
+
+async function reattachOnlineMatchIfNeeded(m) {
+  if (!m || !m.meta || !m.meta.onlineRoom || !isSignedInAccount()) return;
+  try {
+    const { db } = await ensureFirebaseApp();
+    const myUid = ui.account.user.uid;
+    const role = m.meta.hostUid === myUid ? "host" : "guest";
+    watchOnlineMatchRoom(db, m.meta.onlineRoom, role);
+  } catch (_) {}
 }
 
 function toWireOnlineMatch(m) {
