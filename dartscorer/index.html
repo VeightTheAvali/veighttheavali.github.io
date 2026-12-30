@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0f1012">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<title>OchePro Dart Scorer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/firebase@13.5.1/firebase-app-compat.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@13.5.1/firebase-auth-compat.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@13.5.1/firebase-database-compat.js" defer></script>
+<script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js" defer></script>
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/components.css">
+<link rel="stylesheet" href="css/match.css">
+<link rel="stylesheet" href="css/overlays.css">
+<link rel="stylesheet" href="css/tv.css">
+</head>
+<body>
+<div class="app-shell">
+  <header id="shell-header"></header>
+  <main id="shell-body"></main>
+  <nav id="shell-nav">
+    <button class="nav-btn active" data-tab="play" onclick="switchTab('play')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>
+      <span>Play</span>
+    </button>
+    <button class="nav-btn" data-tab="practice" onclick="switchTab('practice')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+      <span>Practice</span>
+    </button>
+    <button class="nav-btn" data-tab="tourneys" onclick="switchTab('tourneys')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2z"/></svg>
+      <span>Tourneys</span>
+    </button>
+    <button class="nav-btn" data-tab="stats" onclick="switchTab('stats')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg>
+      <span>Stats</span>
+    </button>
+    <button class="nav-btn" data-tab="players" onclick="switchTab('players')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      <span>Players</span>
+    </button>
+  </nav>
+</div>
+
+<div id="sheet-root"></div>
+<div id="confirm-root"></div>
+<div id="break-banner-root"></div>
+<div id="toast-root"></div>
+<div id="tv-root" class="hidden"></div>
+
+<script src="js/state.js"></script>
+<script src="js/checkout.js"></script>
+<script src="js/ui-feedback.js"></script>
+<script src="js/dartboard.js"></script>
+<script src="js/tv-broadcast.js"></script>
+<script src="js/tv-extras.js"></script>
+<script src="js/firebase-config.js"></script>
+<script src="js/tv-cloud.js"></script>
+<script src="js/match-engine.js"></script>
+<script src="js/elo.js"></script>
+<script src="js/cricket.js"></script>
+<script src="js/bull-up.js"></script>
+<script src="js/practice-engine.js"></script>
+<script src="js/tournaments.js"></script>
+<script src="js/players-data.js"></script>
+<script src="js/router.js"></script>
+<script src="js/views/play.js"></script>
+<script src="js/views/match.js"></script>
+<script src="js/views/live-stats.js"></script>
+<script src="js/views/practice.js"></script>
+<script src="js/views/tourneys.js"></script>
+<script src="js/views/stats.js"></script>
+<script src="js/views/players.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

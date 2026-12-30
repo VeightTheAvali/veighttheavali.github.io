@@ -1,0 +1,701 @@
+"use strict";
+
+/* 17. Stats, Trends, H2H & Match Cards */
+function drawLineChartCanvas(canvasId, series, opts = {}) {
+  const cv = document.getElementById(canvasId);
+  if (!cv) return;
+  const rect = cv.getBoundingClientRect();
+  const W = Math.max(260, Math.floor(rect.width || 320));
+  const H = 170;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = W * dpr; cv.height = H * dpr;
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+
+  const allVals = series.flatMap(s => s.values);
+  if (!allVals.length) {
+    ctx.fillStyle = "#6c7076";
+    ctx.font = "600 12px Barlow, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("Play a match to see trends", W / 2, H / 2);
+    return;
+  }
+
+  const padL = 34, padR = 14, padT = 16, padB = 24;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const minV = opts.minY !== undefined ? opts.minY : Math.max(0, Math.floor(Math.min(...allVals) * 0.85));
+  const maxV = opts.maxY !== undefined ? opts.maxY : Math.max(minV + 10, Math.ceil(Math.max(...allVals) * 1.12));
+
+  // Grid lines
+  ctx.strokeStyle = "rgba(148,163,184,0.12)";
+  ctx.lineWidth = 1;
+  ctx.fillStyle = "#64748b";
+  ctx.font = "700 10px Inter, sans-serif";
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  for (let i = 0; i <= 4; i++) {
+    const frac = i / 4;
+    const y = padT + plotH * (1 - frac);
+    const val = minV + (maxV - minV) * frac;
+    ctx.beginPath();
+    ctx.moveTo(padL, y);
+    ctx.lineTo(W - padR, y);
+    ctx.stroke();
+    ctx.fillText(Math.round(val) + (opts.suffix || ""), padL - 6, y);
+  }
+
+  // Draw each series
+  series.forEach(s => {
+    const vals = s.values;
+    if (!vals.length) return;
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = 2.4;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    vals.forEach((v, idx) => {
+      const x = vals.length === 1 ? padL + plotW / 2 : padL + (idx / (vals.length - 1)) * plotW;
+      const y = padT + plotH * (1 - (v - minV) / (maxV - minV));
+      if (idx === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+
+    // Points
+    vals.forEach((v, idx) => {
+      const x = vals.length === 1 ? padL + plotW / 2 : padL + (idx / (vals.length - 1)) * plotW;
+      const y = padT + plotH * (1 - (v - minV) / (maxV - minV));
+      ctx.beginPath();
+      ctx.arc(x, y, 3.2, 0, Math.PI * 2);
+      ctx.fillStyle = s.color;
+      ctx.fill();
+      ctx.strokeStyle = "#080d18";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    });
+  });
+
+  // X labels
+  const nPts = series[0].values.length;
+  ctx.fillStyle = "#64748b";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  if (nPts > 0) {
+    ctx.fillText("M1", padL, H - 15);
+    if (nPts > 1) ctx.fillText("M" + nPts, W - padR, H - 15);
+  }
+}
+
+function generateMatchCardCanvas(m) {
+  const W = 1080, H = 1280;
+  const cv = document.createElement("canvas");
+  cv.width = W; cv.height = H;
+  const ctx = cv.getContext("2d");
+
+  // Matte carbon scorecard background
+  ctx.fillStyle = "#111316";
+  ctx.fillRect(0, 0, W, H);
+
+  // Top baize green accent rule
+  ctx.fillStyle = "#2c8f58";
+  ctx.fillRect(0, 0, W, 10);
+
+  // Outer hairline frame
+  ctx.strokeStyle = "rgba(255,255,255,0.12)";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(36, 40, W - 72, H - 80);
+
+  // Header
+  ctx.fillStyle = "#f2f0ea";
+  ctx.font = "800 34px 'Barlow Condensed', Barlow, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText("OCHEPRO", 72, 104);
+
+  const dateStr = new Date(m.completedAt || m.createdAt).toLocaleDateString();
+  const outLbl = m.config.outMode === "straight" ? "STRAIGHT OUT" : m.config.outMode === "master" ? "MASTER OUT" : "DOUBLE OUT";
+  ctx.fillStyle = "#9ca0a6";
+  ctx.font = "600 22px Barlow, sans-serif";
+  ctx.textAlign = "right";
+  ctx.fillText(`${m.config.startScore} · ${outLbl} · ${dateStr}`, W - 72, 104);
+
+  // Divider
+  ctx.fillStyle = "rgba(255,255,255,0.12)";
+  ctx.fillRect(72, 128, W - 144, 1);
+
+  const stats = computeMatchStats(m);
+  const wInfo = getPlayer(m.winnerId);
+  const hasSets = m.config.setsTarget > 1;
+
+  // Result tag
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#d69f3a";
+  ctx.font = "700 20px Barlow, sans-serif";
+  ctx.fillText("FINAL RESULT", W / 2, 182);
+
+  const pA = m.players[0], pB = m.players[1] || null;
+  const iA = getPlayer(pA.id), iB = pB ? getPlayer(pB.id) : null;
+
+  if (pB) {
+    const scoreA = hasSets ? pA.setsWon : pA.legsWon;
+    const scoreB = hasSets ? pB.setsWon : pB.legsWon;
+
+    ctx.fillStyle = iA.color;
+    ctx.font = "800 46px 'Barlow Condensed', Barlow, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(((iA.flag ? iA.flag + " " : "") + iA.name.slice(0, 14)).toUpperCase(), 72, 270);
+
+    ctx.fillStyle = iB.color;
+    ctx.textAlign = "right";
+    ctx.fillText((iB.name.slice(0, 14) + (iB.flag ? " " + iB.flag : "")).toUpperCase(), W - 72, 270);
+
+    ctx.fillStyle = "#f2f0ea";
+    ctx.font = "800 144px 'Barlow Condensed', Barlow, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`${scoreA} – ${scoreB}`, W / 2, 412);
+
+    ctx.fillStyle = "#9ca0a6";
+    ctx.font = "700 20px Barlow, sans-serif";
+    ctx.fillText(hasSets ? "SETS" : "LEGS", W / 2, 452);
+
+    const sA = stats[pA.id], sB = stats[pB.id];
+    const rows = [
+      ["3-DART AVG", sA.avg3.toFixed(1), sB.avg3.toFixed(1), sA.avg3, sB.avg3],
+      ["FIRST 9", sA.first9Avg.toFixed(1), sB.first9Avg.toFixed(1), sA.first9Avg, sB.first9Avg],
+      ["CHECKOUT %", `${sA.coPct.toFixed(0)}% (${sA.coHits}/${sA.coAtt})`, `${sB.coPct.toFixed(0)}% (${sB.coHits}/${sB.coAtt})`, sA.coPct, sB.coPct],
+      ["HIGH FINISH", String(sA.highCo || "-"), String(sB.highCo || "-"), sA.highCo, sB.highCo],
+      ["HIGH VISIT", String(sA.highVisit), String(sB.highVisit), sA.highVisit, sB.highVisit],
+      ["180 / 140+ / 100+", `${sA.c180} / ${sA.c140} / ${sA.c100}`, `${sB.c180} / ${sB.c140} / ${sB.c100}`, sA.c100, sB.c100],
+      ["BEST LEG", sA.bestLegDarts ? sA.bestLegDarts + "d" : "-", sB.bestLegDarts ? sB.bestLegDarts + "d" : "-", sA.bestLegDarts ? 1000 / sA.bestLegDarts : 0, sB.bestLegDarts ? 1000 / sB.bestLegDarts : 0],
+      ["HOLDS / BREAKS", `${sA.holds}H / ${sA.breaks}B`, `${sB.holds}H / ${sB.breaks}B`, sA.holds + sA.breaks, sB.holds + sB.breaks]
+    ];
+
+    let y = 528;
+    rows.forEach(([lbl, d1, d2, v1, v2]) => {
+      ctx.fillStyle = "rgba(255,255,255,0.08)";
+      ctx.fillRect(72, y + 36, W - 144, 1);
+
+      ctx.font = "800 34px 'Barlow Condensed', Barlow, sans-serif";
+      ctx.fillStyle = iA.color;
+      ctx.textAlign = "left";
+      ctx.fillText(d1, 88, y + 6);
+      ctx.fillStyle = iB.color;
+      ctx.textAlign = "right";
+      ctx.fillText(d2, W - 88, y + 6);
+      ctx.fillStyle = "#9ca0a6";
+      ctx.font = "700 18px Barlow, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(lbl, W / 2, y + 4);
+
+      const mx = Math.max(0.01, v1, v2);
+      const bw = (W - 220) / 2;
+      ctx.fillStyle = "rgba(255,255,255,0.08)";
+      ctx.fillRect(88, y + 20, bw - 8, 5);
+      ctx.fillRect(W / 2 + 8, y + 20, bw - 8, 5);
+      ctx.fillStyle = iA.color;
+      const w1 = (v1 / mx) * (bw - 8);
+      ctx.fillRect(88 + (bw - 8 - w1), y + 20, w1, 5);
+      ctx.fillStyle = iB.color;
+      ctx.fillRect(W / 2 + 8, y + 20, (v2 / mx) * (bw - 8), 5);
+
+      y += 84;
+    });
+  } else {
+    ctx.fillStyle = wInfo.color;
+    ctx.font = "800 68px 'Barlow Condensed', Barlow, sans-serif";
+    ctx.fillText(wInfo.name.toUpperCase(), W / 2, 290);
+    let y = 410;
+    m.players.forEach(pl => {
+      const info = getPlayer(pl.id), st = stats[pl.id];
+      ctx.fillStyle = "#1b1e22";
+      ctx.fillRect(72, y - 36, W - 144, 80);
+      ctx.textAlign = "left";
+      ctx.fillStyle = info.color;
+      ctx.font = "800 34px 'Barlow Condensed', Barlow, sans-serif";
+      ctx.fillText(info.name.toUpperCase(), 96, y + 12);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#f2f0ea";
+      ctx.font = "700 26px Barlow, sans-serif";
+      ctx.fillText(`3DA ${st.avg3.toFixed(1)} · CO ${st.coPct.toFixed(0)}% · ${pl.legsWon}L`, W - 96, y + 12);
+      y += 96;
+    });
+  }
+
+  // Footer
+  ctx.fillStyle = "#6c7076";
+  ctx.font = "600 18px Barlow, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("OCHEPRO", W / 2, H - 64);
+
+  return cv;
+}
+
+function openMatchCardSheet(matchId) {
+  const m = state.completedMatches.find(x => x.id === matchId);
+  if (!m) { toast("Match not found", "am"); return; }
+  const cv = generateMatchCardCanvas(m);
+  const dataUrl = cv.toDataURL("image/png");
+  window.__lastCardUrl = dataUrl;
+  window.__lastCardName = `ochepro-match-${new Date(m.completedAt || m.createdAt).toISOString().slice(0, 10)}.png`;
+
+  openSheet(`
+    <div class="sheet-title"><span>Match Card</span><button class="icon-btn" onclick="closeSheet()">${uiIcon("close", 15)}</button></div>
+    <div style="border-radius:6px;overflow:hidden;border:1px solid var(--border-strong);margin-bottom:10px;background:#0b0c0e;">
+      <img src="${dataUrl}" alt="Match Summary Card" style="width:100%;height:auto;display:block;">
+    </div>
+    <div class="grid-2">
+      <button class="btn btn-primary" onclick="downloadMatchCardPNG()">${uiIcon("download", 14)} Download</button>
+      <button class="btn btn-amber" onclick="shareMatchCardNative()">${uiIcon("share", 14)} Share</button>
+    </div>
+  `);
+}
+
+function downloadMatchCardPNG() {
+  if (!window.__lastCardUrl) return;
+  const a = document.createElement("a");
+  a.href = window.__lastCardUrl;
+  a.download = window.__lastCardName || "ochepro-match.png";
+  a.click();
+  toast("Match card downloaded", "em");
+}
+
+async function shareMatchCardNative() {
+  if (!window.__lastCardUrl) return;
+  try {
+    if (navigator.share && navigator.canShare) {
+      const res = await fetch(window.__lastCardUrl);
+      const blob = await res.blob();
+      const file = new File([blob], window.__lastCardName || "ochepro-match.png", { type: "image/png" });
+      if (navigator.canShare({ files: [file] })) {
+        await navigator.share({ title: "OchePro Match Result", files: [file] });
+        return;
+      }
+    }
+  } catch (_) {}
+  downloadMatchCardPNG();
+}
+
+// "All Players" leaves DartBot out of the numbers
+function humanIds(m) {
+  return m.players.map(p => p.id).filter(id => !String(id).startsWith("bot_"));
+}
+
+function renderStatsTab() {
+  const f = ui.stats;
+  const now = Date.now();
+  const cutoff = f.timeframe === "7d" ? now - 7 * 86400000 : f.timeframe === "30d" ? now - 30 * 86400000 : f.timeframe === "90d" ? now - 90 * 86400000 : 0;
+
+  const matches = state.completedMatches.filter(m => {
+    if (f.matchType !== "all" && m.matchType !== f.matchType) return false;
+    if (f.startScore !== "all" && String(m.config.startScore) !== f.startScore) return false;
+    if (f.outMode !== "all" && m.config.outMode !== f.outMode) return false;
+    if (cutoff && (m.completedAt || m.createdAt) < cutoff) return false;
+    if (f.playerId !== "all") {
+      const inMatch = m.players.some(p => p.id === f.playerId || (Array.isArray(p.memberIds) && p.memberIds.includes(f.playerId)));
+      if (!inMatch) return false;
+    }
+    return true;
+  });
+
+  const playedTeams = (state.archivedPlayers || []).filter(p =>
+    p.isTeam && state.completedMatches.some(m => m.players.some(x => x.id === p.id))
+  );
+
+  const body = document.getElementById("shell-body");
+  const subTabsHTML = `
+    <div class="seg mb-2">
+      <button class="seg-btn ${f.subTab === "overview" ? "active-em" : ""}" onclick="ui.stats.subTab='overview'; render();">Overview</button>
+      <button class="seg-btn ${f.subTab === "trends" ? "active-em" : ""}" onclick="ui.stats.subTab='trends'; render();">Trends</button>
+      <button class="seg-btn ${f.subTab === "h2h" ? "active-em" : ""}" onclick="ui.stats.subTab='h2h'; render();">H2H</button>
+      <button class="seg-btn ${f.subTab === "heatmap" ? "active-em" : ""}" onclick="ui.stats.subTab='heatmap'; render();">Heatmap</button>
+    </div>
+  `;
+
+  if (f.subTab === "h2h") {
+    if (!f.h2hP1 && state.players[0]) f.h2hP1 = state.players[0].id;
+    if (!f.h2hP2 && state.players[1]) f.h2hP2 = state.players[1].id;
+    const p1 = getPlayer(f.h2hP1), p2 = getPlayer(f.h2hP2);
+    const e1 = getPlayerElo(f.h2hP1), e2 = getPlayerElo(f.h2hP2);
+    const h2h = computeH2H(f.h2hP1, f.h2hP2);
+    const barRow = (lbl, v1, v2, d1, d2) => {
+      const mx = Math.max(0.01, v1, v2);
+      return `
+        <div class="h2h-row">
+          <div class="h2h-top num"><span style="color:${p1.color};">${d1}</span><span class="h2h-lbl">${lbl}</span><span style="color:${p2.color};">${d2}</span></div>
+          <div class="h2h-bars">
+            <div class="h2h-track-l"><div class="h2h-fill" style="width:${(v1 / mx) * 100}%;background:${p1.color};"></div></div>
+            <div class="h2h-track-r"><div class="h2h-fill" style="width:${(v2 / mx) * 100}%;background:${p2.color};"></div></div>
+          </div>
+        </div>
+      `;
+    };
+
+    body.innerHTML = `
+      ${subTabsHTML}
+      <div class="${h2h.recent.length ? "tab-grid" : ""}">
+        <div class="card">
+          <div class="card-title"><span>Head-to-Head Matchup</span><span class="pill num">${h2h.total} meetings</span></div>
+          <div class="grid-2 mb-2">
+            <select class="select" onchange="ui.stats.h2hP1=this.value; render();">
+              ${state.players.map(pl => `<option value="${pl.id}" ${f.h2hP1 === pl.id ? "selected" : ""}>${esc(pl.name)}</option>`).join("")}
+            </select>
+            <select class="select" onchange="ui.stats.h2hP2=this.value; render();">
+              ${state.players.map(pl => `<option value="${pl.id}" ${f.h2hP2 === pl.id ? "selected" : ""}>${esc(pl.name)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="row-between" style="padding:10px 14px;background:var(--surface-inset);border-radius:6px;border:1px solid var(--border);margin-bottom:10px;">
+            <div style="text-align:center;flex:1;">
+              <div class="fw-black num" style="font-size:32px;color:${p1.color};line-height:1;">${h2h.p1Wins}</div>
+              <div class="text-xs fw-bold mt-1">${esc(p1.name)}</div>
+            </div>
+            <span class="pill pill-am">WINS</span>
+            <div style="text-align:center;flex:1;">
+              <div class="fw-black num" style="font-size:32px;color:${p2.color};line-height:1;">${h2h.p2Wins}</div>
+              <div class="text-xs fw-bold mt-1">${esc(p2.name)}</div>
+            </div>
+          </div>
+          ${barRow("Elo Rating", e1.rating, e2.rating, `${e1.rating}${e1.provisional ? "?" : ""}`, `${e2.rating}${e2.provisional ? "?" : ""}`)}
+          ${barRow("Legs Won", h2h.p1.legs, h2h.p2.legs, h2h.p1.legs, h2h.p2.legs)}
+          ${barRow("H2H 3-Dart Avg", h2h.p1.avg3, h2h.p2.avg3, h2h.p1.avg3.toFixed(1), h2h.p2.avg3.toFixed(1))}
+          ${barRow("First 9 Avg", h2h.p1.first9, h2h.p2.first9, h2h.p1.first9.toFixed(1), h2h.p2.first9.toFixed(1))}
+          ${barRow("Checkout %", h2h.p1.coPct, h2h.p2.coPct, h2h.p1.coPct.toFixed(0) + "%", h2h.p2.coPct.toFixed(0) + "%")}
+          ${barRow("Highest Finish", h2h.p1.highCo, h2h.p2.highCo, h2h.p1.highCo || "—", h2h.p2.highCo || "—")}
+          ${barRow("180 / 140+ / 100+", h2h.p1.c100, h2h.p2.c100, `${h2h.p1.c180}/${h2h.p1.c140}/${h2h.p1.c100}`, `${h2h.p2.c180}/${h2h.p2.c140}/${h2h.p2.c100}`)}
+          ${barRow("Breaks of Throw", h2h.p1.breaks, h2h.p2.breaks, h2h.p1.breaks, h2h.p2.breaks)}
+        </div>
+        ${h2h.recent.length ? `
+          <div class="card">
+            <div class="card-title"><span>Recent H2H Matches</span></div>
+            ${h2h.recent.map(m => {
+              const w = getPlayer(m.winnerId);
+              const r1 = m.players.find(x => x.id === f.h2hP1), r2 = m.players.find(x => x.id === f.h2hP2);
+              const s1 = m.config.setsTarget > 1 ? r1.setsWon : r1.legsWon;
+              const s2 = m.config.setsTarget > 1 ? r2.setsWon : r2.legsWon;
+              return `
+                <div class="order-item">
+                  <div>
+                    <div class="fw-bold text-sm"><span style="color:${w.color};">${esc(w.name)}</span> · <span class="num">${s1}–${s2}</span></div>
+                    <div class="text-xs muted">${m.config.startScore} · ${new Date(m.completedAt || m.createdAt).toLocaleDateString()}</div>
+                  </div>
+                  <button class="btn btn-xs btn-amber" onclick="openMatchCardSheet('${m.id}')">${uiIcon("image", 12)} Card</button>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        ` : ""}
+      </div>
+    `;
+    return;
+  }
+
+  // Filter Card shared across Overview, Trends, Heatmap
+  const filterHTML = `
+    <div class="card">
+      <div class="card-title"><span>Filters</span><span class="pill num">${matches.length} matches</span></div>
+      <div class="filter-grid">
+        <div class="grid-2 mb-1">
+          <select class="select" onchange="ui.stats.playerId=this.value; render();">
+            <option value="all" ${f.playerId === "all" ? "selected" : ""}>All Players</option>
+            ${state.players.map(pl => `<option value="${pl.id}" ${f.playerId === pl.id ? "selected" : ""}>${esc(pl.name)}</option>`).join("")}
+            ${playedTeams.length ? `<optgroup label="Teams">${playedTeams.map(tm => `<option value="${tm.id}" ${f.playerId === tm.id ? "selected" : ""}>${esc(tm.name)}</option>`).join("")}</optgroup>` : ""}
+          </select>
+          <select class="select" onchange="ui.stats.matchType=this.value; render();">
+            <option value="all" ${f.matchType === "all" ? "selected" : ""}>All Types</option>
+            <option value="casual" ${f.matchType === "casual" ? "selected" : ""}>Casual</option>
+            <option value="league" ${f.matchType === "league" ? "selected" : ""}>League</option>
+            <option value="tournament" ${f.matchType === "tournament" ? "selected" : ""}>Tournament</option>
+          </select>
+        </div>
+        <div class="grid-3">
+          <select class="select" style="font-size:12px;" onchange="ui.stats.startScore=this.value; render();">
+            <option value="all" ${f.startScore === "all" ? "selected" : ""}>Any X01</option>
+            <option value="301" ${f.startScore === "301" ? "selected" : ""}>301</option>
+            <option value="501" ${f.startScore === "501" ? "selected" : ""}>501</option>
+            <option value="701" ${f.startScore === "701" ? "selected" : ""}>701</option>
+            <option value="1001" ${f.startScore === "1001" ? "selected" : ""}>1001</option>
+          </select>
+          <select class="select" style="font-size:12px;" onchange="ui.stats.outMode=this.value; render();">
+            <option value="all" ${f.outMode === "all" ? "selected" : ""}>Any Out</option>
+            <option value="straight" ${f.outMode === "straight" ? "selected" : ""}>Straight</option>
+            <option value="double" ${f.outMode === "double" ? "selected" : ""}>Double</option>
+            <option value="master" ${f.outMode === "master" ? "selected" : ""}>Master</option>
+          </select>
+          <select class="select" style="font-size:12px;" onchange="ui.stats.timeframe=this.value; render();">
+            <option value="all" ${f.timeframe === "all" ? "selected" : ""}>All Time</option>
+            <option value="7d" ${f.timeframe === "7d" ? "selected" : ""}>7 Days</option>
+            <option value="30d" ${f.timeframe === "30d" ? "selected" : ""}>30 Days</option>
+            <option value="90d" ${f.timeframe === "90d" ? "selected" : ""}>90 Days</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  `;
+
+  if (f.subTab === "trends") {
+    const chrono = [...matches].reverse();
+    const avgVals = [], f9Vals = [], coVals = [];
+    chrono.forEach(m => {
+      const stMap = computeMatchStats(m);
+      const pids = f.playerId === "all" ? humanIds(m) : [f.playerId];
+      const valid = pids.map(id => stMap[id]).filter(Boolean);
+      if (!valid.length) return;
+      avgVals.push(valid.reduce((s, x) => s + x.avg3, 0) / valid.length);
+      f9Vals.push(valid.reduce((s, x) => s + x.first9Avg, 0) / valid.length);
+      coVals.push(valid.reduce((s, x) => s + x.coPct, 0) / valid.length);
+    });
+
+    const showEloTrend = f.playerId !== "all" && !getPlayer(f.playerId).isTeam;
+    const eloHist = showEloTrend ? getPlayerElo(f.playerId).history : [];
+    const eloVals = eloHist.map(h => h.rating);
+
+    body.innerHTML = `
+      ${subTabsHTML}
+      ${filterHTML}
+      <div class="tab-grid">
+        <div class="card">
+          <div class="card-title">
+            <span>3-Dart Avg &amp; First-9 Trend</span>
+            <span class="text-xs"><span style="color:#2f9c5d;">● 3DA</span> · <span style="color:#d69f3a;">● First 9</span></span>
+          </div>
+          <canvas id="trend-avg-cv" class="chart-canvas"></canvas>
+        </div>
+        <div class="card">
+          <div class="card-title">
+            <span>Checkout % Trend</span>
+            <span class="text-xs" style="color:#7ea3c4;">● CO %</span>
+          </div>
+          <canvas id="trend-co-cv" class="chart-canvas"></canvas>
+        </div>
+        ${showEloTrend ? `
+          <div class="card tab-span-2">
+            <div class="card-title">
+              <span>Elo Rating Trend</span>
+              <span class="text-xs num" style="color:#d69f3a;">● Current ${getPlayerElo(f.playerId).rating} · Peak ${getPlayerElo(f.playerId).peak}</span>
+            </div>
+            <canvas id="trend-elo-cv" class="chart-canvas"></canvas>
+          </div>
+        ` : ""}
+      </div>
+    `;
+    requestAnimationFrame(() => {
+      drawLineChartCanvas("trend-avg-cv", [
+        { label: "3DA", color: "#2f9c5d", values: avgVals },
+        { label: "First 9", color: "#d69f3a", values: f9Vals }
+      ]);
+      drawLineChartCanvas("trend-co-cv", [
+        { label: "CO%", color: "#7ea3c4", values: coVals }
+      ], { minY: 0, maxY: 100, suffix: "%" });
+      if (showEloTrend) {
+        drawLineChartCanvas("trend-elo-cv", [
+          { label: "Elo", color: "#d69f3a", values: eloVals }
+        ]);
+      }
+    });
+    return;
+  }
+
+  let mPlayed = 0, mWon = 0, pts = 0, dts = 0, f9Pts = 0, f9Dts = 0;
+  let coHits = 0, coAtt = 0, highCo = 0, highVisit = 0;
+  let holds = 0, breaks = 0, legsWon = 0, legsPlayed = 0;
+  const legDartsList = [];
+  const bands = { "180": 0, "171-179": 0, "140-170": 0, "120-139": 0, "100-119": 0, "80-99": 0, "60-79": 0, "40-59": 0, "<40": 0, "Bust": 0 };
+  const heatPoints = [];
+  const segCounts = {};
+
+  matches.forEach(m => {
+    const targetPids = f.playerId === "all" ? humanIds(m) : [f.playerId];
+    targetPids.forEach(pid => {
+      const pRec = m.players.find(p => p.id === pid) || m.players.find(p => Array.isArray(p.memberIds) && p.memberIds.includes(pid));
+      if (!pRec) return;
+      const isTeamMemberFilter = pRec.id !== pid;
+      mPlayed++;
+      if (m.winnerId === pRec.id) mWon++;
+      if (!isTeamMemberFilter) {
+        holds += pRec.holds || 0;
+        breaks += pRec.breaks || 0;
+      }
+
+      const pv = isTeamMemberFilter
+        ? m.visits.filter(v => v.throwerId === pid)
+        : m.visits.filter(v => v.playerId === pid);
+      pv.forEach(v => {
+        pts += v.points;
+        dts += v.dartsUsed;
+        if (v.isCheckout) { coHits++; highCo = Math.max(highCo, v.checkoutScore || v.points); }
+        coAtt += v.coAttempts || (v.isCheckout ? 1 : 0);
+        highVisit = Math.max(highVisit, v.points);
+
+        if (v.isBust) bands["Bust"]++;
+        else if (v.points === 180) bands["180"]++;
+        else if (v.points >= 171) bands["171-179"]++;
+        else if (v.points >= 140) bands["140-170"]++;
+        else if (v.points >= 120) bands["120-139"]++;
+        else if (v.points >= 100) bands["100-119"]++;
+        else if (v.points >= 80) bands["80-99"]++;
+        else if (v.points >= 60) bands["60-79"]++;
+        else if (v.points >= 40) bands["40-59"]++;
+        else bands["<40"]++;
+
+        (v.darts || []).forEach(d => {
+          if (typeof d.x === "number" && typeof d.y === "number") heatPoints.push({ x: d.x, y: d.y });
+          if (d.label && d.label !== "MISS") segCounts[d.label] = (segCounts[d.label] || 0) + 1;
+        });
+      });
+
+      const legGroups = new Map();
+      pv.forEach(v => {
+        const k = `${v.setNumber}-${v.legNumber}`;
+        if (!legGroups.has(k)) legGroups.set(k, []);
+        legGroups.get(k).push(v);
+      });
+      legGroups.forEach(vs => {
+        let used = 0;
+        for (const v of vs) {
+          if (used < 9) { f9Pts += v.points; f9Dts += v.dartsUsed; }
+          used += v.dartsUsed;
+        }
+      });
+
+      (m.legHistory || []).forEach(lh => {
+        legsPlayed++;
+        if (lh.winnerId === pid) { legsWon++; legDartsList.push(lh.darts); }
+      });
+    });
+  });
+
+  if (f.subTab === "heatmap") {
+    const heatSize = window.innerWidth >= 680 ? 360 : 280;
+    body.innerHTML = `
+      ${subTabsHTML}
+      ${filterHTML}
+      <div class="card">
+        <div class="card-title">
+          <span>Dartboard Heatmap</span>
+          <div class="seg" style="padding:2px;">
+            <button class="seg-btn ${f.heatMode === "thermal" ? "active-em" : ""}" style="padding:4px 8px;font-size:11px;" onclick="ui.stats.heatMode='thermal'; render();">Thermal (x,y)</button>
+            <button class="seg-btn ${f.heatMode === "segment" ? "active-em" : ""}" style="padding:4px 8px;font-size:11px;" onclick="ui.stats.heatMode='segment'; render();">Segments</button>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:center;padding:4px 0;">
+          <canvas id="stats-heat-cv" style="width:${heatSize}px;height:${heatSize}px;"></canvas>
+        </div>
+        <div class="text-xs muted" style="text-align:center;">${heatPoints.length} board throws logged.</div>
+      </div>
+    `;
+    requestAnimationFrame(() => {
+      const cv = document.getElementById("stats-heat-cv");
+      if (!cv) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      cv.width = heatSize * dpr; cv.height = heatSize * dpr;
+      const ctx = cv.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawDartboardVector(ctx, heatSize / 2, heatSize / 2, heatSize / 2, {
+        heatPoints: f.heatMode === "thermal" ? heatPoints : null,
+        segmentCounts: f.heatMode === "segment" ? segCounts : null
+      });
+    });
+    return;
+  }
+
+  const avg3 = dts ? (pts / dts) * 3 : 0;
+  const first9 = f9Dts ? (f9Pts / f9Dts) * 3 : 0;
+  const coPct = coAtt ? (coHits / coAtt) * 100 : 0;
+  const bestLeg = legDartsList.length ? Math.min(...legDartsList) : 0;
+  const avgLegDarts = legDartsList.length ? legDartsList.reduce((s, x) => s + x, 0) / legDartsList.length : 0;
+  const maxBand = Math.max(1, ...Object.values(bands));
+
+  const selectedPlayerElo = (f.playerId !== "all" && !getPlayer(f.playerId).isTeam) ? getPlayerElo(f.playerId) : null;
+  const eloBoard = f.playerId === "all" ? getEloLeaderboard() : [];
+
+  const eloSummaryHTML = selectedPlayerElo ? `
+    <div class="card" style="padding:11px 14px;">
+      <div class="row-between num">
+        <div>
+          <div class="kpi-lbl">Elo Rating (1v1 X01)</div>
+          <div class="row" style="gap:8px; margin-top:2px;">
+            <span class="fw-black" style="font-size:28px; font-family:var(--font-display); color:${selectedPlayerElo.tier.color}; line-height:1;">${selectedPlayerElo.rating}${selectedPlayerElo.provisional ? "?" : ""}</span>
+            <span class="pill" style="border-color:${selectedPlayerElo.tier.color}; color:${selectedPlayerElo.tier.color};">${selectedPlayerElo.tier.name}</span>
+            ${selectedPlayerElo.matches ? formatEloDeltaBadge(selectedPlayerElo.lastDelta) : ""}
+          </div>
+        </div>
+        <div style="text-align:right;" class="text-xs muted">
+          <div>Rank <strong>#${selectedPlayerElo.rank || "—"}</strong> · Peak <strong>${selectedPlayerElo.peak}</strong></div>
+          <div>${selectedPlayerElo.matches} rated match${selectedPlayerElo.matches === 1 ? "" : "es"}</div>
+        </div>
+      </div>
+    </div>
+  ` : (eloBoard.length ? `
+    <div class="card">
+      <div class="card-title"><span>Elo Leaderboard (1v1 X01)</span><span class="text-xs muted">0–2500</span></div>
+      <div class="card-grid-2">
+        ${eloBoard.slice(0, 6).map((rec, i) => {
+          const pl = getPlayer(rec.id);
+          return `
+            <div class="order-item" style="cursor:pointer;" onclick="ui.stats.playerId='${rec.id}'; render();">
+              <div class="row" style="min-width:0;">
+                <span class="pill num">#${i + 1}</span>
+                <span class="dot" style="background:${pl.color};"></span>
+                <span class="fw-bold text-sm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(pl.name)}</span>
+              </div>
+              <div class="row num" style="gap:5px; flex-shrink:0;">
+                ${rec.matches ? formatEloDeltaBadge(rec.lastDelta) : ""}
+                <span class="fw-black" style="font-family:var(--font-display); font-size:17px; color:${rec.tier.color};">${rec.rating}${rec.provisional ? "?" : ""}</span>
+              </div>
+            </div>
+          `;
+        }).join("")}
+      </div>
+    </div>
+  ` : "");
+
+  body.innerHTML = `
+    ${subTabsHTML}
+    ${filterHTML}
+    ${eloSummaryHTML}
+    <div class="kpi-grid">
+      <div class="kpi-card"><div class="kpi-lbl">3-Dart Avg</div><div class="kpi-val num" style="color:var(--emerald);">${avg3.toFixed(1)}</div><div class="kpi-sub num">First 9: ${first9.toFixed(1)}</div></div>
+      <div class="kpi-card"><div class="kpi-lbl">Checkout %</div><div class="kpi-val num" style="color:var(--amber);">${coPct.toFixed(1)}%</div><div class="kpi-sub num">${coHits}/${coAtt} · High CO ${highCo || "—"}</div></div>
+      <div class="kpi-card"><div class="kpi-lbl">Darts / Leg</div><div class="kpi-val num">${avgLegDarts ? avgLegDarts.toFixed(1) : "—"}</div><div class="kpi-sub num">Best Leg: ${bestLeg ? bestLeg + "d" : "—"}</div></div>
+      <div class="kpi-card"><div class="kpi-lbl">Win Rate</div><div class="kpi-val num">${mPlayed ? ((mWon / mPlayed) * 100).toFixed(0) : 0}%</div><div class="kpi-sub num">${mWon}/${mPlayed} · ${holds}H / ${breaks}B</div></div>
+    </div>
+
+    <div class="${matches.length ? "tab-grid" : ""}">
+      <div class="card">
+        <div class="card-title"><span>Visit Bands</span><span class="pill num">High: ${highVisit}</span></div>
+        ${Object.entries(bands).map(([k, v]) => `
+          <div class="band-row num">
+            <span class="muted fw-bold">${k}</span>
+            <div class="band-track"><div class="band-fill" style="width:${(v / maxBand) * 100}%; background:${k === "Bust" ? "var(--crimson)" : k === "180" ? "var(--amber)" : "var(--emerald)"};"></div></div>
+            <span style="text-align:right;font-weight:800;">${v}</span>
+          </div>
+        `).join("")}
+      </div>
+
+      ${matches.length ? `
+        <div class="card">
+          <div class="card-title"><span>Recent Matches</span></div>
+          ${matches.slice(0, 8).map(m => {
+            const w = getPlayer(m.winnerId);
+            const names = m.players.map(p => esc(getPlayer(p.id).name)).join(" vs ");
+            const scores = m.players.map(p => m.config.setsTarget > 1 ? p.setsWon + "S" : p.legsWon + "L").join(" - ");
+            const mElo = f.playerId !== "all" ? getMatchEloDelta(m.id)?.[f.playerId] : null;
+            return `
+              <div class="order-item">
+                <div style="min-width:0;flex:1;">
+                  <div class="fw-bold text-sm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${names}</div>
+                  <div class="text-xs muted num">${esc(w.name)} (${scores}) · ${m.config.startScore}</div>
+                </div>
+                <div class="row" style="gap:4px;flex-shrink:0;">
+                  ${mElo ? formatEloDeltaBadge(mElo.delta) : ""}
+                  <button class="btn btn-xs btn-amber" onclick="openMatchCardSheet('${m.id}')" title="Match Card">${uiIcon("image", 13)}</button>
+                  <button class="btn btn-xs btn-ghost" onclick="startRematch('${m.id}')" title="Rematch">${uiIcon("repeat", 13)}</button>
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      ` : ""}
+    </div>
+  `;
+}

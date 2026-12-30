@@ -868,6 +868,10 @@ h1 {
   background: transparent;
 }
 
+.page-card + .page-card {
+  margin-top: 10px;
+}
+
 .card-copy {
   text-align: left;
 }

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0f1012">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<title>OchePro TV Broadcast</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/firebase@13.5.1/firebase-app-compat.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@13.5.1/firebase-auth-compat.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@13.5.1/firebase-database-compat.js" defer></script>
+<script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js" defer></script>
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/components.css">
+<link rel="stylesheet" href="css/match.css">
+<link rel="stylesheet" href="css/overlays.css">
+<link rel="stylesheet" href="css/tv.css">
+</head>
+<body class="tv-mode">
+<div id="sheet-root"></div>
+<div id="confirm-root"></div>
+<div id="break-banner-root"></div>
+<div id="toast-root"></div>
+<div id="tv-root"></div>
+
+<script src="js/state.js"></script>
+<script src="js/checkout.js"></script>
+<script src="js/ui-feedback.js"></script>
+<script src="js/dartboard.js"></script>
+<script src="js/match-engine.js"></script>
+<script src="js/elo.js"></script>
+<script src="js/tv-broadcast.js"></script>
+<script src="js/tv-extras.js"></script>
+<script src="js/firebase-config.js"></script>
+<script src="js/tv-cloud.js"></script>
+<script src="js/tv-app.js"></script>
+</body>
+</html>
