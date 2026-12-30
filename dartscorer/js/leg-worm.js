@@ -80,7 +80,10 @@ function openMatchReplaySheet(matchId, legIdx = 0) {
   openSheet(`
     <div class="sheet-title">
       <span>📈 Leg Worm &amp; Replay</span>
-      <button class="icon-btn" onclick="closeSheet()">${uiIcon("close", 15)}</button>
+      <div class="row" style="gap:5px;">
+        ${typeof isAdminAccount === "function" && isAdminAccount() && typeof isRatedEloMatch === "function" && isRatedEloMatch(m) ? `<button class="btn btn-xs btn-amber" onclick="openAdminEloBreakdownSheet('${m.id}')">🛡️ Elo</button>` : ""}
+        <button class="icon-btn" onclick="closeSheet()">${uiIcon("close", 15)}</button>
+      </div>
     </div>
 
     <div class="chip-wrap mb-2">

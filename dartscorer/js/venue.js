@@ -198,7 +198,7 @@ async function recordVenueMatchResult(completed) {
 
     const recA = aSnap.val() || { rating: ELO_START, peak: ELO_START, matches: 0, wins: 0 };
     const recB = bSnap.val() || { rating: ELO_START, peak: ELO_START, matches: 0, wins: 0 };
-    const upd = computeEloMatchUpdate(completed, recA, recB);
+    const upd = calculateMatchEloStep(recA.rating || ELO_START, recA.matches || 0, recB.rating || ELO_START, recB.matches || 0, completed);
     if (!upd) return;
 
     const avA = typeof getResolvedAvatar === "function" ? getResolvedAvatar(infoA) : { dataUrl: "", emoji: "" };

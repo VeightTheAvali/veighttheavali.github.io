@@ -404,7 +404,13 @@ function finishMatch(m, winnerId) {
     </div>
   ` : (eloDelta ? `
     <div id="match-complete-elo-strip" data-match-id="${completed.id}" class="card" style="padding:10px; margin-bottom:10px;">
-      <div class="card-title" style="margin-bottom:6px;"><span>${completed.globalEloDelta ? "Global Elo Rating" : "Elo Rating Update"}</span><span class="pill">1v1 X01</span></div>
+      <div class="card-title" style="margin-bottom:6px;">
+        <span>${completed.globalEloDelta ? "Global Elo Rating" : "Elo Rating Update"}</span>
+        <div class="row" style="gap:5px;">
+          ${typeof isAdminAccount === "function" && isAdminAccount() ? `<button class="btn btn-xs btn-amber" onclick="openAdminEloBreakdownSheet('${completed.id}')">🛡️ Why?</button>` : ""}
+          <span class="pill">1v1 X01</span>
+        </div>
+      </div>
       <div class="grid-2 num">
         ${completed.players.map(pl => {
           const info = getPlayer(pl.id);

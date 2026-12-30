@@ -110,42 +110,127 @@ function calculateMatchEloStep(beforeA, matchesA, beforeB, matchesB, m, statsObj
   // darts performance (3DA + checkout % + match dominance + opponent strength),
   // discounted for Straight/Master Out so easier finishing can't cheese GM
   const outAvgAdj = outMode === "straight" ? 0.85 : outMode === "master" ? 0.94 : 1.00;
-  const calcPlacementDelta = (before, oppBefore, sSelf, won, legShare) => {
+  const calcPlacementDetail = (before, oppBefore, sSelf, won, legShare) => {
     const avgTarget = clampNum(300 + (sSelf.avg3 || 0) * outAvgAdj * 16.5, 350, 2350);
     const coBonus = (sSelf.coAtt || 0) > 0 ? clampNum(((sSelf.coPct || 0) * outAvgAdj - 25) * 4.5, -120, 220) : 0;
-    const resultAdj = (won ? 110 : -110) + (legShare - 0.5) * 140 + clampNum((oppBefore - ELO_START) * 0.25, -150, 250);
+    const winAdj = won ? 110 : -110;
+    const legAdj = (legShare - 0.5) * 140;
+    const oppAdj = clampNum((oppBefore - ELO_START) * 0.25, -150, 250);
+    const resultAdj = winAdj + legAdj + oppAdj;
     const targetRating = clampNum(avgTarget + coBonus + resultAdj, ELO_MIN, ELO_MAX);
     const weight = clampNum(0.38 * matchScale * typeMult, 0.22, 0.65);
-    return Math.round((targetRating - before) * weight);
+    const rawDelta = (targetRating - before) * weight;
+    return {
+      mode: "placement",
+      before,
+      oppBefore,
+      avg3: Number((sSelf.avg3 || 0).toFixed(1)),
+      coPct: Number((sSelf.coPct || 0).toFixed(1)),
+      coAtt: sSelf.coAtt || 0,
+      outAvgAdj,
+      avgTarget: Math.round(avgTarget),
+      coBonus: Math.round(coBonus),
+      winAdj: Math.round(winAdj),
+      legAdj: Math.round(legAdj),
+      oppAdj: Math.round(oppAdj),
+      targetRating: Math.round(targetRating),
+      weight: Number(weight.toFixed(3)),
+      rawDelta: Number(rawDelta.toFixed(1)),
+      parts: [
+        { label: `3DA Calibration (${(sSelf.avg3 || 0).toFixed(1)} 3DA → ${Math.round(avgTarget)})`, delta: (avgTarget - before) * weight },
+        { label: `Checkout Perf (${(sSelf.coAtt || 0) > 0 ? (sSelf.coPct || 0).toFixed(0) + "% CO" : "no attempts"})`, delta: coBonus * weight },
+        { label: won ? "Match Win Bonus" : "Match Loss Penalty", delta: winAdj * weight },
+        { label: `Leg Dominance (${Math.round(legShare * 100)}% legs)`, delta: legAdj * weight },
+        { label: `Opponent Strength (${oppBefore} Elo)`, delta: oppAdj * weight }
+      ]
+    };
   };
 
-  let deltaA = matchesA < provTarget
-    ? calcPlacementDelta(beforeA, beforeB, sA, aWon, legShareA)
-    : Math.round(baseK(matchesA) * typeMult * matchScale * (effA - expA));
-  let deltaB = matchesB < provTarget
-    ? calcPlacementDelta(beforeB, beforeA, sB, !aWon, 1 - legShareA)
-    : Math.round(baseK(matchesB) * typeMult * matchScale * (effB - expB));
+  const calcRankedDetail = (before, oppBefore, matches, sSelf, won, legShare, avgShare, coShare, eff, exp) => {
+    const kBase = baseK(matches);
+    const effK = kBase * typeMult * matchScale;
+    const winVal = won ? 1 : 0;
+    const rawDelta = effK * (eff - exp);
+    return {
+      mode: "ranked",
+      before,
+      oppBefore,
+      kBase,
+      effK: Number(effK.toFixed(1)),
+      expectedPct: Math.round(exp * 100),
+      effectivePct: Math.round(eff * 100),
+      avg3: Number((sSelf.avg3 || 0).toFixed(1)),
+      coPct: Number((sSelf.coPct || 0).toFixed(1)),
+      coAtt: sSelf.coAtt || 0,
+      rawDelta: Number(rawDelta.toFixed(1)),
+      parts: [
+        { label: `Win / Loss vs Expected (60% · ${won ? "Win" : "Loss"} vs ${Math.round(exp * 100)}%)`, delta: effK * 0.60 * (winVal - exp) },
+        { label: `Leg Share (18% · ${Math.round(legShare * 100)}% legs)`, delta: effK * 0.18 * (legShare - exp) },
+        { label: `3-Dart Avg Edge (14% · ${(sSelf.avg3 || 0).toFixed(1)} 3DA)`, delta: effK * 0.14 * (avgShare - exp) },
+        { label: `Checkout % Edge (8% · ${hasCo ? (sSelf.coPct || 0).toFixed(0) + "%" : "N/A"})`, delta: effK * 0.08 * (coShare - exp) }
+      ]
+    };
+  };
+
+  const detailA = matchesA < provTarget
+    ? calcPlacementDetail(beforeA, beforeB, sA, aWon, legShareA)
+    : calcRankedDetail(beforeA, beforeB, matchesA, sA, aWon, legShareA, avgShareA, coShareA, effA, expA);
+  const detailB = matchesB < provTarget
+    ? calcPlacementDetail(beforeB, beforeA, sB, !aWon, 1 - legShareA)
+    : calcRankedDetail(beforeB, beforeA, matchesB, sB, !aWon, 1 - legShareA, 1 - avgShareA, 1 - coShareA, effB, expB);
+
+  let deltaA = Math.round(detailA.rawDelta);
+  let deltaB = Math.round(detailB.rawDelta);
+  let floorClampedA = false, floorClampedB = false;
 
   if (aWon) {
-    if (deltaA < 1) deltaA = 1;
-    if (deltaB > -1) deltaB = -1;
+    if (deltaA < 1) { deltaA = 1; floorClampedA = true; }
+    if (deltaB > -1) { deltaB = -1; floorClampedB = true; }
   } else {
-    if (deltaB < 1) deltaB = 1;
-    if (deltaA > -1) deltaA = -1;
+    if (deltaB < 1) { deltaB = 1; floorClampedB = true; }
+    if (deltaA > -1) { deltaA = -1; floorClampedA = true; }
   }
 
   const afterA = clampNum(beforeA + deltaA, ELO_MIN, ELO_MAX);
   const afterB = clampNum(beforeB + deltaB, ELO_MIN, ELO_MAX);
+  const finalDeltaA = afterA - beforeA;
+  const finalDeltaB = afterB - beforeB;
+
+  detailA.finalDelta = finalDeltaA;
+  detailA.after = afterA;
+  detailA.floorClamped = floorClampedA;
+  detailB.finalDelta = finalDeltaB;
+  detailB.after = afterB;
+  detailB.floorClamped = floorClampedB;
+
   return {
     aWon,
     legsA,
     legsB,
     beforeA,
     afterA,
-    deltaA: afterA - beforeA,
+    deltaA: finalDeltaA,
     beforeB,
     afterB,
-    deltaB: afterB - beforeB
+    deltaB: finalDeltaB,
+    breakdown: {
+      totalLegs,
+      startScore,
+      inMode,
+      outMode,
+      matchType: m.matchType || "casual",
+      multipliers: {
+        typeMult: Number(typeMult.toFixed(2)),
+        lenMult: Number(lenMult.toFixed(2)),
+        scoreMult: Number(scoreMult.toFixed(2)),
+        outMult: Number(outMult.toFixed(2)),
+        inMult: Number(inMult.toFixed(2)),
+        eventMult: Number(eventMult.toFixed(2)),
+        combined: Number((matchScale * typeMult).toFixed(2))
+      },
+      pA: detailA,
+      pB: detailB
+    }
   };
 }
 
@@ -219,7 +304,8 @@ function computeAllEloData() {
 
     matchDeltas[m.id] = {
       [pA.id]: { before: beforeA, after: afterA, delta: realDeltaA },
-      [pB.id]: { before: beforeB, after: afterB, delta: realDeltaB }
+      [pB.id]: { before: beforeB, after: afterB, delta: realDeltaB },
+      _breakdown: step.breakdown
     };
   }
 
@@ -361,4 +447,143 @@ function formatEloDeltaBadge(delta) {
   const sign = delta > 0 ? "+" : "";
   const cls = delta > 0 ? "pill-em" : "pill-cr";
   return `<span class="pill ${cls} num">${sign}${delta}</span>`;
+}
+
+function getAdminMatchEloBreakdown(matchId) {
+  const m = (state.completedMatches || []).find(x => x.id === matchId);
+  if (!m || !isRatedEloMatch(m)) return null;
+  const pA = m.players[0], pB = m.players[1];
+
+  // If globalEloDelta exists, reconstruct exact step using its before ratings
+  if (m.globalEloDelta && m.globalEloDelta[pA.id] && m.globalEloDelta[pB.id]) {
+    const gA = m.globalEloDelta[pA.id], gB = m.globalEloDelta[pB.id];
+    const localData = computeAllEloData();
+    const localBd = localData.matchDeltas[matchId]?._breakdown;
+    const histA = (getPlayerElo(pA.id).history || []).findIndex(h => h.matchId === matchId);
+    const histB = (getPlayerElo(pB.id).history || []).findIndex(h => h.matchId === matchId);
+    const mCountA = histA >= 0 ? histA : Math.max(0, (getPlayerElo(pA.id).matches || 1) - 1);
+    const mCountB = histB >= 0 ? histB : Math.max(0, (getPlayerElo(pB.id).matches || 1) - 1);
+    const step = calculateMatchEloStep(gA.before, mCountA, gB.before, mCountB, m);
+    return {
+      isGlobal: true,
+      match: m,
+      pAId: pA.id,
+      pBId: pB.id,
+      recordedA: gA,
+      recordedB: gB,
+      breakdown: step.breakdown || localBd
+    };
+  }
+
+  const data = computeAllEloData();
+  const md = data.matchDeltas[matchId];
+  if (!md || !md._breakdown) return null;
+  return {
+    isGlobal: false,
+    match: m,
+    pAId: pA.id,
+    pBId: pB.id,
+    recordedA: md[pA.id],
+    recordedB: md[pB.id],
+    breakdown: md._breakdown
+  };
+}
+
+function openAdminEloBreakdownSheet(matchId) {
+  if (typeof isAdminAccount !== "function" || !isAdminAccount()) {
+    toast("Admin access only", "cr");
+    return;
+  }
+  const info = getAdminMatchEloBreakdown(matchId);
+  if (!info || !info.breakdown) {
+    toast("No Elo breakdown available for this match", "am");
+    return;
+  }
+  const { match: m, breakdown: bd, isGlobal } = info;
+  const mult = bd.multipliers;
+  const fmtSigned = (v) => {
+    const r = Math.round(v * 10) / 10;
+    return (r > 0 ? "+" : "") + r.toFixed(1);
+  };
+
+  const renderPlayerBreakdown = (pid, d, rec) => {
+    const pl = getPlayer(pid);
+    const finalDelta = rec ? rec.delta : d.finalDelta;
+    const before = rec ? rec.before : d.before;
+    const after = rec ? rec.after : d.after;
+    const partsSum = d.parts.reduce((s, x) => s + x.delta, 0);
+    const remainder = finalDelta - partsSum;
+
+    return `
+      <div class="card" style="border-left:4px solid ${pl.color};">
+        <div class="row-between mb-2">
+          <div class="row" style="gap:8px;">
+            ${typeof renderAvatarDot === "function" ? renderAvatarDot(pl, 24) : `<span class="dot" style="background:${pl.color};"></span>`}
+            <div>
+              <div class="fw-bold text-sm">${esc(pl.name)}</div>
+              <div class="text-xs muted">${d.mode === "placement" ? `Placement Calibration (weight ${Math.round(d.weight * 100)}%)` : `Ranked K-Formula (Base K=${d.kBase} · Eff K=${d.effK})`}</div>
+            </div>
+          </div>
+          <div class="row num" style="gap:6px;">
+            <span class="text-xs muted">${before} → <strong>${after}</strong></span>
+            ${formatEloDeltaBadge(finalDelta)}
+          </div>
+        </div>
+
+        ${d.mode === "placement" ? `
+          <div class="text-xs muted mb-2 num">Target rating: <strong>${d.targetRating}</strong> (3DA target ${d.avgTarget}, CO ${d.coBonus >= 0 ? "+" : ""}${d.coBonus}, Win ${d.winAdj >= 0 ? "+" : ""}${d.winAdj}, Legs ${d.legAdj >= 0 ? "+" : ""}${d.legAdj}, Opp ${d.oppAdj >= 0 ? "+" : ""}${d.oppAdj})${d.outAvgAdj < 1 ? ` · Out discount ${Math.round(d.outAvgAdj * 100)}%` : ""}</div>
+        ` : `
+          <div class="text-xs muted mb-2 num">Expected score: <strong>${d.expectedPct}%</strong> · Actual effective score: <strong>${d.effectivePct}%</strong></div>
+        `}
+
+        ${d.parts.map(pt => {
+          const pos = pt.delta >= 0;
+          const pct = Math.min(100, Math.abs(pt.delta) / Math.max(12, Math.abs(finalDelta), 25) * 100);
+          return `
+            <div style="margin-bottom:6px;">
+              <div class="row-between text-xs num">
+                <span style="color:var(--text-2);">${esc(pt.label)}</span>
+                <strong style="color:${pos ? "var(--emerald-text)" : "var(--crimson-text)"};">${fmtSigned(pt.delta)}</strong>
+              </div>
+              <div class="band-track" style="height:5px; margin-top:3px;">
+                <div class="band-fill" style="width:${pct.toFixed(0)}%; background:${pos ? "var(--emerald)" : "var(--crimson)"};"></div>
+              </div>
+            </div>
+          `;
+        }).join("")}
+
+        ${Math.abs(remainder) >= 0.2 ? `
+          <div class="row-between text-xs muted num" style="padding-top:4px; border-top:1px solid var(--border);">
+            <span>${d.floorClamped ? "Min ±1 win/loss floor & rounding" : "Rounding / clamp adjustment"}</span>
+            <span>${fmtSigned(remainder)}</span>
+          </div>
+        ` : ""}
+      </div>
+    `;
+  };
+
+  openSheet(`
+    <div class="sheet-title">
+      <span>🛡️ Elo Breakdown (Admin)</span>
+      <button class="icon-btn" onclick="closeSheet()">${uiIcon("close", 15)}</button>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>Match Scale Multipliers</span>
+        <span class="pill ${isGlobal ? "pill-em" : "pill-am"}">${isGlobal ? "Global Elo" : "Local Elo"} · ${mult.combined}× total</span>
+      </div>
+      <div class="chip-wrap num">
+        <span class="pill">Length (${bd.totalLegs} legs): <strong>${mult.lenMult}×</strong></span>
+        <span class="pill">Start (${bd.startScore}): <strong>${mult.scoreMult}×</strong></span>
+        <span class="pill">Out (${esc(bd.outMode)}): <strong>${mult.outMult}×</strong></span>
+        <span class="pill">In (${esc(bd.inMode)}): <strong>${mult.inMult}×</strong></span>
+        <span class="pill">Type (${esc(bd.matchType)}): <strong>${mult.typeMult}×</strong></span>
+        ${mult.eventMult !== 1 ? `<span class="pill pill-am">Event: <strong>${mult.eventMult}×</strong></span>` : ""}
+      </div>
+    </div>
+
+    ${renderPlayerBreakdown(info.pAId, bd.pA, info.recordedA)}
+    ${renderPlayerBreakdown(info.pBId, bd.pB, info.recordedB)}
+  `);
 }

@@ -274,6 +274,8 @@ async function processGlobalEloSubmission(entry) {
     name: pubA.name || gA.name || entry.nameA || "Player",
     color: pubA.color || gA.color || "#71e3ed",
     flag: pubA.flag !== undefined ? (pubA.flag || "") : (gA.flag || ""),
+    avatarDataUrl: pubA.avatarDataUrl !== undefined ? (pubA.avatarDataUrl || "") : (gA.avatarDataUrl || ""),
+    avatarEmoji: pubA.avatarEmoji !== undefined ? (pubA.avatarEmoji || "") : (gA.avatarEmoji || ""),
     rating: step.afterA,
     peak: Math.max(gA.peak || ELO_START, step.afterA),
     matches: matchesA + 1,
@@ -293,6 +295,8 @@ async function processGlobalEloSubmission(entry) {
     name: pubB.name || gB.name || entry.nameB || "Player",
     color: pubB.color || gB.color || "#9c85ff",
     flag: pubB.flag !== undefined ? (pubB.flag || "") : (gB.flag || ""),
+    avatarDataUrl: pubB.avatarDataUrl !== undefined ? (pubB.avatarDataUrl || "") : (gB.avatarDataUrl || ""),
+    avatarEmoji: pubB.avatarEmoji !== undefined ? (pubB.avatarEmoji || "") : (gB.avatarEmoji || ""),
     rating: step.afterB,
     peak: Math.max(gB.peak || ELO_START, step.afterB),
     matches: matchesB + 1,
@@ -348,7 +352,13 @@ async function processGlobalEloSubmission(entry) {
     const provB = nextB.matches < provTarget;
     const reveal = canSeeUnrankedElo();
     stripEl.innerHTML = `
-      <div class="card-title" style="margin-bottom:6px;"><span>Global Elo Rating</span><span class="pill pill-em">Official</span></div>
+      <div class="card-title" style="margin-bottom:6px;">
+        <span>Global Elo Rating</span>
+        <div class="row" style="gap:5px;">
+          ${typeof isAdminAccount === "function" && isAdminAccount() ? `<button class="btn btn-xs btn-amber" onclick="openAdminEloBreakdownSheet('${m.id}')">🛡️ Why?</button>` : ""}
+          <span class="pill pill-em">Official</span>
+        </div>
+      </div>
       <div class="grid-2 num">
         <div class="kpi-card" style="padding:7px 9px;">
           <div class="text-xs fw-bold" style="color:${nextA.color}; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(nextA.name)}</div>

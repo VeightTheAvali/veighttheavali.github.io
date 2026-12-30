@@ -794,7 +794,9 @@ function renderStatsTab() {
             const w = getPlayer(m.winnerId);
             const names = m.players.map(p => esc(getPlayer(p.id).name)).join(" vs ");
             const scores = m.players.map(p => m.config.setsTarget > 1 ? p.setsWon + "S" : p.legsWon + "L").join(" - ");
-            const mElo = f.playerId !== "all" ? getMatchEloDelta(m.id)?.[f.playerId] : null;
+            const mEloMap = getMatchEloDelta(m.id);
+            const mElo = f.playerId !== "all" ? mEloMap?.[f.playerId] : (mEloMap && m.winnerId ? mEloMap[m.winnerId] : null);
+            const showAdminEloBtn = typeof isAdminAccount === "function" && isAdminAccount() && mEloMap;
             return `
               <div class="order-item">
                 <div style="min-width:0;flex:1;">
@@ -803,6 +805,7 @@ function renderStatsTab() {
                 </div>
                 <div class="row" style="gap:4px;flex-shrink:0;">
                   ${mElo ? formatEloDeltaBadge(mElo.delta) : ""}
+                  ${showAdminEloBtn ? `<button class="btn btn-xs btn-amber" onclick="openAdminEloBreakdownSheet('${m.id}')" title="Admin Elo Breakdown">🛡️</button>` : ""}
                   <button class="btn btn-xs btn-ghost" onclick="openMatchReplaySheet('${m.id}')" title="Leg Worm &amp; Replay">📈</button>
                   <button class="btn btn-xs btn-amber" onclick="openMatchCardSheet('${m.id}')" title="Match Card">${uiIcon("image", 13)}</button>
                   <button class="btn btn-xs btn-ghost" onclick="startRematch('${m.id}')" title="Rematch">${uiIcon("repeat", 13)}</button>
