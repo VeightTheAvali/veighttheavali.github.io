@@ -7,6 +7,7 @@ const STORAGE_KEY = "ochepro_state_v4";
 const UI_PREFS_KEY = "ochepro_ui_prefs_v1";
 const ACCOUNT_META_KEY = "ochepro_account_meta_v1";
 const PENDING_INBOX_KEY = "ochepro_pending_inbox_v1";
+const PENDING_GLOBAL_ELO_KEY = "ochepro_pending_global_elo_v1";
 const TV_STORAGE_KEY = "ochepro_tv_live_v1";
 const TV_CHANNEL_NAME = "ochepro_tv_channel_v1";
 const TV_HOST_ROOM_KEY = "ochepro_tv_host_room_v1";
@@ -166,9 +167,11 @@ const ui = {
     pendingSync: false,
     incomingLinkRequests: [],
     approvedLinks: [],
+    globalEloMap: {},
     error: "",
     busy: false
   },
+  playersSubTab: "roster", // roster | global
   liveStatsTab: "overview", // overview | scoring | co | legs | heat
   liveStatsPlayerId: null,
   setup: {

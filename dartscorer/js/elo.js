@@ -11,14 +11,18 @@ const ELO_PROVISIONAL_MATCHES = 5;
 const ELO_TIERS = [
   { min: 2200, name: "Grandmaster", color: "#f4c44e" },
   { min: 1900, name: "Master",      color: "#eb8c86" },
-  { min: 1600, name: "Diamond",     color: "#7ea3c4" },
-  { min: 1350, name: "Platinum",    color: "#5ec2b7" },
-  { min: 1150, name: "Gold",        color: "#d69f3a" },
-  { min: 950,  name: "Silver",      color: "#b0b7c3" },
-  { min: 0,    name: "Bronze",      color: "#c2825a" }
+  { min: 1650, name: "Diamond",     color: "#71e3ed" },
+  { min: 1400, name: "Platinum",    color: "#6fc095" },
+  { min: 1150, name: "Gold",        color: "#e0b94d" },
+  { min: 900,  name: "Silver",      color: "#b0b7c3" },
+  { min: 600,  name: "Bronze",      color: "#c2825a" },
+  { min: 0,    name: "Iron",        color: "#7b8494" }
 ];
 
-function getEloTier(rating) {
+const ELO_UNRANKED_TIER = { min: 0, name: "Unranked", color: "#929baa" };
+
+function getEloTier(rating, provisional = false) {
+  if (provisional) return ELO_UNRANKED_TIER;
   for (const t of ELO_TIERS) {
     if (rating >= t.min) return t;
   }
@@ -44,6 +48,83 @@ function sigmoid(x) {
 
 function clampNum(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
+}
+
+// Shared stat-weighted Elo step used by both local Elo and server-side Global Elo
+function calculateMatchEloStep(beforeA, matchesA, beforeB, matchesB, m, statsObj) {
+  const pA = m.players[0];
+  const pB = m.players[1];
+  const stats = statsObj || computeMatchStats(m);
+  const sA = stats[pA.id] || { avg3: 0, coPct: 0, coAtt: 0 };
+  const sB = stats[pB.id] || { avg3: 0, coPct: 0, coAtt: 0 };
+
+  const aWon = m.winnerId === pA.id;
+  const winA = aWon ? 1 : 0;
+
+  let legsA = 0, legsB = 0;
+  if (Array.isArray(m.legHistory) && m.legHistory.length) {
+    legsA = m.legHistory.filter(l => l.winnerId === pA.id).length;
+    legsB = m.legHistory.filter(l => l.winnerId === pB.id).length;
+  } else {
+    legsA = pA.legsWon || 0;
+    legsB = pB.legsWon || 0;
+  }
+  const totalLegs = Math.max(1, legsA + legsB);
+  const legShareA = legsA / totalLegs;
+
+  const avgShareA = sigmoid((sA.avg3 - sB.avg3) / 14);
+  const hasCo = (sA.coAtt || 0) > 0 || (sB.coAtt || 0) > 0;
+  const coShareA = hasCo ? sigmoid((sA.coPct - sB.coPct) / 22) : 0.5;
+
+  const effA = 0.60 * winA + 0.18 * legShareA + 0.14 * avgShareA + 0.08 * coShareA;
+  const effB = 1 - effA;
+
+  const expA = 1 / (1 + Math.pow(10, (beforeB - beforeA) / 400));
+  const expB = 1 - expA;
+
+  const baseK = (n) => (n < 15 ? 30 : 22);
+  const typeMult = m.matchType === "tournament" ? 1.2 : m.matchType === "league" ? 1.1 : 1.0;
+  const lenMult = clampNum(0.65 + Math.log2(totalLegs) * 0.22, 0.65, 1.35);
+
+  // During the 5 placement games, allow large calibration jumps based on absolute
+  // darts performance (3DA + checkout % + match dominance + opponent strength)
+  const calcPlacementDelta = (before, oppBefore, sSelf, won, legShare) => {
+    const avgTarget = clampNum(300 + (sSelf.avg3 || 0) * 16.5, 350, 2350);
+    const coBonus = (sSelf.coAtt || 0) > 0 ? clampNum(((sSelf.coPct || 0) - 25) * 4.5, -120, 220) : 0;
+    const resultAdj = (won ? 110 : -110) + (legShare - 0.5) * 140 + clampNum((oppBefore - ELO_START) * 0.25, -150, 250);
+    const targetRating = clampNum(avgTarget + coBonus + resultAdj, ELO_MIN, ELO_MAX);
+    const weight = clampNum(0.38 * lenMult * typeMult, 0.26, 0.52);
+    return Math.round((targetRating - before) * weight);
+  };
+
+  let deltaA = matchesA < ELO_PROVISIONAL_MATCHES
+    ? calcPlacementDelta(beforeA, beforeB, sA, aWon, legShareA)
+    : Math.round(baseK(matchesA) * typeMult * lenMult * (effA - expA));
+  let deltaB = matchesB < ELO_PROVISIONAL_MATCHES
+    ? calcPlacementDelta(beforeB, beforeA, sB, !aWon, 1 - legShareA)
+    : Math.round(baseK(matchesB) * typeMult * lenMult * (effB - expB));
+
+  if (aWon) {
+    if (deltaA < 1) deltaA = 1;
+    if (deltaB > -1) deltaB = -1;
+  } else {
+    if (deltaB < 1) deltaB = 1;
+    if (deltaA > -1) deltaA = -1;
+  }
+
+  const afterA = clampNum(beforeA + deltaA, ELO_MIN, ELO_MAX);
+  const afterB = clampNum(beforeB + deltaB, ELO_MIN, ELO_MAX);
+  return {
+    aWon,
+    legsA,
+    legsB,
+    beforeA,
+    afterA,
+    deltaA: afterA - beforeA,
+    beforeB,
+    afterB,
+    deltaB: afterB - beforeB
+  };
 }
 
 let eloCacheSig = "";
@@ -93,64 +174,12 @@ function computeAllEloData() {
 
     const beforeA = rA.rating;
     const beforeB = rB.rating;
-    const stats = computeMatchStats(m);
-    const sA = stats[pA.id] || { avg3: 0, coPct: 0, coAtt: 0 };
-    const sB = stats[pB.id] || { avg3: 0, coPct: 0, coAtt: 0 };
-
-    const aWon = m.winnerId === pA.id;
-    const winA = aWon ? 1 : 0;
-
-    // Legs share (use legHistory when available, else legsWon / setsWon)
-    let legsA = 0, legsB = 0;
-    if (Array.isArray(m.legHistory) && m.legHistory.length) {
-      legsA = m.legHistory.filter(l => l.winnerId === pA.id).length;
-      legsB = m.legHistory.filter(l => l.winnerId === pB.id).length;
-    } else {
-      legsA = pA.legsWon || 0;
-      legsB = pB.legsWon || 0;
-    }
-    const totalLegs = Math.max(1, legsA + legsB);
-    const legShareA = legsA / totalLegs;
-
-    // 3-Dart Average performance share (centered at 0.5, scale 14 pts)
-    const avgShareA = sigmoid((sA.avg3 - sB.avg3) / 14);
-
-    // Checkout % performance share (neutral 0.5 if neither had checkout attempts)
-    const hasCo = (sA.coAtt || 0) > 0 || (sB.coAtt || 0) > 0;
-    const coShareA = hasCo ? sigmoid((sA.coPct - sB.coPct) / 22) : 0.5;
-
-    // Composite effective score in [0, 1] (zero-sum: effA + effB === 1)
-    const effA = 0.60 * winA + 0.18 * legShareA + 0.14 * avgShareA + 0.08 * coShareA;
-    const effB = 1 - effA;
-
-    // Expected score from pre-match ratings
-    const expA = 1 / (1 + Math.pow(10, (beforeB - beforeA) / 400));
-    const expB = 1 - expA;
-
-    // K-factor scaled by player experience, match type, and match length
-    const baseK = (n) => (n < ELO_PROVISIONAL_MATCHES ? 42 : n < 15 ? 30 : 22);
-    const typeMult = m.matchType === "tournament" ? 1.2 : m.matchType === "league" ? 1.1 : 1.0;
-    const lenMult = clampNum(0.65 + Math.log2(totalLegs) * 0.22, 0.65, 1.35);
-
-    const kA = baseK(rA.matches) * typeMult * lenMult;
-    const kB = baseK(rB.matches) * typeMult * lenMult;
-
-    let deltaA = Math.round(kA * (effA - expA));
-    let deltaB = Math.round(kB * (effB - expB));
-
-    // Winning always grants at least +1; losing always costs at least -1
-    if (aWon) {
-      if (deltaA < 1) deltaA = 1;
-      if (deltaB > -1) deltaB = -1;
-    } else {
-      if (deltaB < 1) deltaB = 1;
-      if (deltaA > -1) deltaA = -1;
-    }
-
-    const afterA = clampNum(beforeA + deltaA, ELO_MIN, ELO_MAX);
-    const afterB = clampNum(beforeB + deltaB, ELO_MIN, ELO_MAX);
-    const realDeltaA = afterA - beforeA;
-    const realDeltaB = afterB - beforeB;
+    const step = calculateMatchEloStep(beforeA, rA.matches, beforeB, rB.matches, m);
+    const aWon = step.aWon;
+    const afterA = step.afterA;
+    const afterB = step.afterB;
+    const realDeltaA = step.deltaA;
+    const realDeltaB = step.deltaB;
 
     rA.rating = afterA;
     rA.peak = Math.max(rA.peak, afterA);
@@ -172,19 +201,20 @@ function computeAllEloData() {
     };
   }
 
-  // Compute leaderboard ranks across active roster
+  Object.values(players).forEach(rec => {
+    rec.provisional = rec.matches < ELO_PROVISIONAL_MATCHES;
+    rec.tier = getEloTier(rec.rating, rec.provisional);
+  });
+
+  // Compute leaderboard ranks across active roster (ranked players first)
   const activeRanked = (state.players || [])
     .map(p => players[p.id])
     .filter(Boolean)
-    .sort((a, b) => b.rating - a.rating || b.matches - a.matches);
+    .sort((a, b) => Number(a.provisional) - Number(b.provisional) || b.rating - a.rating || b.matches - a.matches);
 
-  activeRanked.forEach((rec, i) => {
-    rec.rank = i + 1;
-  });
-
-  Object.values(players).forEach(rec => {
-    rec.provisional = rec.matches < ELO_PROVISIONAL_MATCHES;
-    rec.tier = getEloTier(rec.rating);
+  let nextRank = 1;
+  activeRanked.forEach(rec => {
+    rec.rank = rec.provisional ? null : nextRank++;
   });
 
   eloCacheSig = sig;
@@ -192,10 +222,36 @@ function computeAllEloData() {
   return eloCacheResult;
 }
 
+function getGlobalEloLeaderboard() {
+  const map = ui.account?.globalEloMap || {};
+  const list = Object.values(map)
+    .filter(r => r && r.uid)
+    .map(r => {
+      const rating = typeof r.rating === "number" ? r.rating : ELO_START;
+      const matches = r.matches || 0;
+      const provisional = matches < ELO_PROVISIONAL_MATCHES;
+      return {
+        ...r,
+        rating,
+        peak: typeof r.peak === "number" ? r.peak : rating,
+        matches,
+        wins: r.wins || 0,
+        lastDelta: r.lastDelta || 0,
+        provisional,
+        tier: getEloTier(rating, provisional),
+        isGlobal: true
+      };
+    })
+    .sort((a, b) => Number(a.provisional) - Number(b.provisional) || b.rating - a.rating || b.matches - a.matches);
+
+  let nextRank = 1;
+  return list.map(rec => ({ ...rec, rank: rec.provisional ? null : nextRank++ }));
+}
+
 function getPlayerElo(pid) {
-  const data = computeAllEloData();
-  if (data.players[pid]) return data.players[pid];
-  return {
+  const pInfo = typeof getPlayer === "function" ? getPlayer(pid) : null;
+  const localData = computeAllEloData();
+  const localRec = localData.players[pid] || {
     id: pid,
     rating: ELO_START,
     peak: ELO_START,
@@ -204,12 +260,61 @@ function getPlayerElo(pid) {
     lastDelta: 0,
     provisional: true,
     rank: null,
-    tier: getEloTier(ELO_START),
+    tier: getEloTier(ELO_START, true),
     history: []
   };
+
+  if (pInfo && pInfo.linkedUid) {
+    const gMap = ui.account?.globalEloMap || {};
+    const g = gMap[pInfo.linkedUid];
+    if (g) {
+      const lb = getGlobalEloLeaderboard();
+      const found = lb.find(x => x.uid === pInfo.linkedUid);
+      const rating = typeof g.rating === "number" ? g.rating : ELO_START;
+      const matches = g.matches || 0;
+      const provisional = matches < ELO_PROVISIONAL_MATCHES;
+      return {
+        id: pid,
+        uid: pInfo.linkedUid,
+        rating,
+        peak: typeof g.peak === "number" ? g.peak : rating,
+        matches,
+        wins: g.wins || 0,
+        lastDelta: g.lastDelta || 0,
+        provisional,
+        rank: found ? found.rank : null,
+        tier: getEloTier(rating, provisional),
+        history: localRec.history || [],
+        isGlobal: true
+      };
+    }
+    return {
+      id: pid,
+      uid: pInfo.linkedUid,
+      rating: ELO_START,
+      peak: ELO_START,
+      matches: 0,
+      wins: 0,
+      lastDelta: 0,
+      provisional: true,
+      rank: null,
+      tier: getEloTier(ELO_START, true),
+      history: localRec.history || [],
+      isGlobal: true
+    };
+  }
+
+  return { ...localRec, isGlobal: false };
+}
+
+function formatEloShort(eloRec) {
+  if (!eloRec || eloRec.provisional) return "Unranked";
+  return String(eloRec.rating);
 }
 
 function getMatchEloDelta(matchId) {
+  const m = (state.completedMatches || []).find(x => x.id === matchId);
+  if (m && m.globalEloDelta) return m.globalEloDelta;
   const data = computeAllEloData();
   return data.matchDeltas[matchId] || null;
 }

@@ -355,7 +355,7 @@ function renderStatsTab() {
               <div class="text-xs fw-bold mt-1">${esc(p2.name)}</div>
             </div>
           </div>
-          ${barRow("Elo Rating", e1.rating, e2.rating, `${e1.rating}${e1.provisional ? "?" : ""}`, `${e2.rating}${e2.provisional ? "?" : ""}`)}
+          ${barRow("Elo Rating", e1.provisional ? 0 : e1.rating, e2.provisional ? 0 : e2.rating, formatEloShort(e1), formatEloShort(e2))}
           ${barRow("Legs Won", h2h.p1.legs, h2h.p2.legs, h2h.p1.legs, h2h.p2.legs)}
           ${barRow("H2H 3-Dart Avg", h2h.p1.avg3, h2h.p2.avg3, h2h.p1.avg3.toFixed(1), h2h.p2.avg3.toFixed(1))}
           ${barRow("First 9 Avg", h2h.p1.first9, h2h.p2.first9, h2h.p1.first9.toFixed(1), h2h.p2.first9.toFixed(1))}
@@ -471,7 +471,7 @@ function renderStatsTab() {
           <div class="card tab-span-2">
             <div class="card-title">
               <span>Elo Rating Trend</span>
-              <span class="text-xs num" style="color:#e0b94d;">● Current ${getPlayerElo(f.playerId).rating} · Peak ${getPlayerElo(f.playerId).peak}</span>
+              <span class="text-xs num" style="color:#e0b94d;">● ${getPlayerElo(f.playerId).provisional ? `Unranked (${getPlayerElo(f.playerId).matches}/${ELO_PROVISIONAL_MATCHES})` : `Current ${getPlayerElo(f.playerId).rating} · Peak ${getPlayerElo(f.playerId).peak}`}</span>
             </div>
             <canvas id="trend-elo-cv" class="chart-canvas"></canvas>
           </div>
@@ -612,15 +612,22 @@ function renderStatsTab() {
     <div class="card" style="padding:11px 14px;">
       <div class="row-between num">
         <div>
-          <div class="kpi-lbl">Elo Rating (1v1 X01)</div>
+          <div class="kpi-lbl">Elo Rating (1v1 X01 · ${selectedPlayerElo.isGlobal ? "Global" : "Local"})</div>
           <div class="row" style="gap:8px; margin-top:2px;">
-            <span class="fw-black" style="font-size:28px; font-family:var(--font-display); color:${selectedPlayerElo.tier.color}; line-height:1;">${selectedPlayerElo.rating}${selectedPlayerElo.provisional ? "?" : ""}</span>
-            <span class="pill" style="border-color:${selectedPlayerElo.tier.color}; color:${selectedPlayerElo.tier.color};">${selectedPlayerElo.tier.name}</span>
-            ${selectedPlayerElo.matches ? formatEloDeltaBadge(selectedPlayerElo.lastDelta) : ""}
+            ${selectedPlayerElo.provisional ? `
+              <span class="fw-black" style="font-size:24px; font-family:var(--font-display); color:var(--text-2); line-height:1;">Unranked</span>
+              <span class="pill">${selectedPlayerElo.matches}/${ELO_PROVISIONAL_MATCHES} placements</span>
+            ` : `
+              <span class="fw-black" style="font-size:28px; font-family:var(--font-display); color:${selectedPlayerElo.tier.color}; line-height:1;">${selectedPlayerElo.rating}</span>
+              <span class="pill" style="border-color:${selectedPlayerElo.tier.color}; color:${selectedPlayerElo.tier.color};">${selectedPlayerElo.tier.name}</span>
+              ${formatEloDeltaBadge(selectedPlayerElo.lastDelta)}
+            `}
           </div>
         </div>
         <div style="text-align:right;" class="text-xs muted">
-          <div>Rank <strong>#${selectedPlayerElo.rank || "—"}</strong> · Peak <strong>${selectedPlayerElo.peak}</strong></div>
+          ${selectedPlayerElo.provisional
+            ? `<div>Finish ${ELO_PROVISIONAL_MATCHES - selectedPlayerElo.matches} more rated match${ELO_PROVISIONAL_MATCHES - selectedPlayerElo.matches === 1 ? "" : "es"}</div>`
+            : `<div>Rank <strong>#${selectedPlayerElo.rank || "—"}</strong> · Peak <strong>${selectedPlayerElo.peak}</strong></div>`}
           <div>${selectedPlayerElo.matches} rated match${selectedPlayerElo.matches === 1 ? "" : "es"}</div>
         </div>
       </div>
@@ -629,18 +636,19 @@ function renderStatsTab() {
     <div class="card">
       <div class="card-title"><span>Elo Leaderboard (1v1 X01)</span><span class="text-xs muted">0–2500</span></div>
       <div class="card-grid-2">
-        ${eloBoard.slice(0, 6).map((rec, i) => {
+        ${eloBoard.slice(0, 6).map(rec => {
           const pl = getPlayer(rec.id);
           return `
             <div class="order-item" style="cursor:pointer;" onclick="ui.stats.playerId='${rec.id}'; render();">
               <div class="row" style="min-width:0;">
-                <span class="pill num">#${i + 1}</span>
+                <span class="pill num">${rec.rank ? "#" + rec.rank : "—"}</span>
                 <span class="dot" style="background:${pl.color};"></span>
                 <span class="fw-bold text-sm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(pl.name)}</span>
               </div>
               <div class="row num" style="gap:5px; flex-shrink:0;">
-                ${rec.matches ? formatEloDeltaBadge(rec.lastDelta) : ""}
-                <span class="fw-black" style="font-family:var(--font-display); font-size:17px; color:${rec.tier.color};">${rec.rating}${rec.provisional ? "?" : ""}</span>
+                ${rec.provisional
+                  ? `<span class="pill">Unranked</span>`
+                  : `${formatEloDeltaBadge(rec.lastDelta)}<span class="fw-black" style="font-family:var(--font-display); font-size:17px; color:${rec.tier.color};">${rec.rating}</span>`}
               </div>
             </div>
           `;

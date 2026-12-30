@@ -407,9 +407,9 @@ function renderTVIdleStage(p) {
                   <span class="fw-bold" style="font-size:15px;">${r.flag ? esc(r.flag) + " " : ""}${esc(r.name)}</span>
                 </div>
                 <div class="row" style="gap:8px;">
-                  ${r.matches && r.lastDelta ? formatEloDeltaBadge(r.lastDelta) : ""}
-                  <span class="pill" style="border-color:${r.tier.color};color:${r.tier.color};">${r.tier.name}</span>
-                  <span class="fw-black" style="font-family:var(--font-display);font-size:20px;color:${r.tier.color};">${r.rating}${r.provisional ? "?" : ""}</span>
+                  ${r.provisional
+                    ? `<span class="pill">Unranked</span>`
+                    : `${r.matches && r.lastDelta ? formatEloDeltaBadge(r.lastDelta) : ""}<span class="pill" style="border-color:${r.tier.color};color:${r.tier.color};">${r.tier.name}</span><span class="fw-black" style="font-family:var(--font-display);font-size:20px;color:${r.tier.color};">${r.rating}</span>`}
                 </div>
               </div>
             `).join("") : `<div class="muted text-sm" style="padding:18px;text-align:center;">Play a 1v1 X01 match to build the Elo leaderboard.</div>`}

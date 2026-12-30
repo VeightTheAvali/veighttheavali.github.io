@@ -28,6 +28,18 @@
         ".write": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider !== 'anonymous'"
       }
     },
+    "globalElo": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (auth.uid === $uid || root.child('users').child($uid).child('approvedLinks').child(auth.uid).exists())"
+      }
+    },
+    "globalEloMatches": {
+      ".read": "auth != null",
+      "$matchId": {
+        ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && !data.exists() && newData.child('submittedBy').val() === auth.uid && (newData.child('p1Uid').val() === auth.uid || root.child('users').child(newData.child('p1Uid').val()).child('approvedLinks').child(auth.uid).exists()) && (newData.child('p2Uid').val() === auth.uid || root.child('users').child(newData.child('p2Uid').val()).child('approvedLinks').child(auth.uid).exists())"
+      }
+    },
     "users": {
       "$uid": {
         "profile": {

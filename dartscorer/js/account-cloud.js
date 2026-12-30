@@ -15,6 +15,7 @@ let accountSyncTimer = null;
 let accountInboxUnsub = null;
 let accountLinkReqUnsub = null;
 let accountApprovedUnsub = null;
+let accountGlobalEloUnsub = null;
 let pendingApprovalUnsubs = [];
 let accountSyncInFlight = false;
 let accountSheetOpen = false;
@@ -117,6 +118,225 @@ function savePendingInboxQueue(list) {
   try {
     localStorage.setItem(PENDING_INBOX_KEY, JSON.stringify(list || []));
   } catch (_) {}
+}
+
+function loadPendingGlobalEloQueue() {
+  try {
+    const raw = localStorage.getItem(PENDING_GLOBAL_ELO_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function savePendingGlobalEloQueue(list) {
+  try {
+    localStorage.setItem(PENDING_GLOBAL_ELO_KEY, JSON.stringify(list || []));
+  } catch (_) {}
+}
+
+function stopGlobalEloListener() {
+  if (accountGlobalEloUnsub) {
+    try { accountGlobalEloUnsub(); } catch (_) {}
+    accountGlobalEloUnsub = null;
+  }
+}
+
+function startGlobalEloListener(db) {
+  stopGlobalEloListener();
+  const ref = db.ref("globalElo");
+  const handler = (snap) => {
+    const val = snap.val();
+    ui.account.globalEloMap = val && typeof val === "object" ? val : {};
+    if (!ui.tv.isTVMode && !getActiveMatch() && !getActiveCricket() && !ui.practice.active && !ui.bullUp) {
+      if (ui.tab === "players" || ui.tab === "stats") render();
+    }
+  };
+  ref.on("value", handler);
+  accountGlobalEloUnsub = () => ref.off("value", handler);
+}
+
+async function ensureMyGlobalEloProfile(db, profile) {
+  if (!profile || !profile.uid) return;
+  const ref = db.ref(`globalElo/${profile.uid}`);
+  const snap = await ref.once("value");
+  const cur = snap.val() || {};
+  await ref.set({
+    uid: profile.uid,
+    handle: profile.handle || cur.handle || "",
+    name: profile.name || cur.name || "Player",
+    color: profile.color || cur.color || "#71e3ed",
+    flag: profile.flag !== undefined ? (profile.flag || "") : (cur.flag || ""),
+    rating: typeof cur.rating === "number" ? cur.rating : ELO_START,
+    peak: typeof cur.peak === "number" ? cur.peak : (typeof cur.rating === "number" ? cur.rating : ELO_START),
+    matches: cur.matches || 0,
+    wins: cur.wins || 0,
+    lastDelta: cur.lastDelta || 0,
+    lastMatchId: cur.lastMatchId || "",
+    updatedAt: Date.now()
+  });
+}
+
+async function processGlobalEloSubmission(entry) {
+  if (!entry || !entry.match || !entry.uidA || !entry.uidB || entry.uidA === entry.uidB) return { done: true };
+  const { db } = await ensureFirebaseApp();
+  const myUid = ui.account.user.uid;
+  const m = entry.match;
+
+  // Deduplicate on server so a match is never rated twice
+  const existingSnap = await db.ref(`globalEloMatches/${m.id}`).once("value");
+  if (existingSnap.exists()) {
+    const rec = existingSnap.val();
+    const pA = m.players[0], pB = m.players[1];
+    const targetMatch = (state.completedMatches || []).find(x => x.id === m.id);
+    if (targetMatch && rec) {
+      targetMatch.globalEloDelta = {
+        [pA.id]: { before: rec.p1Before, after: rec.p1After, delta: rec.p1Delta },
+        [pB.id]: { before: rec.p2Before, after: rec.p2After, delta: rec.p2Delta }
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+    return { done: true };
+  }
+
+  const [snapA, snapB, pubASnap, pubBSnap] = await Promise.all([
+    db.ref(`globalElo/${entry.uidA}`).once("value"),
+    db.ref(`globalElo/${entry.uidB}`).once("value"),
+    db.ref(`publicProfiles/${entry.uidA}`).once("value"),
+    db.ref(`publicProfiles/${entry.uidB}`).once("value")
+  ]);
+
+  const gA = snapA.val() || {};
+  const gB = snapB.val() || {};
+  const pubA = pubASnap.val() || {};
+  const pubB = pubBSnap.val() || {};
+
+  const beforeA = typeof gA.rating === "number" ? gA.rating : ELO_START;
+  const beforeB = typeof gB.rating === "number" ? gB.rating : ELO_START;
+  const matchesA = gA.matches || 0;
+  const matchesB = gB.matches || 0;
+
+  const step = calculateMatchEloStep(beforeA, matchesA, beforeB, matchesB, m);
+  const now = Date.now();
+  const pA = m.players[0];
+  const pB = m.players[1];
+  const winnerUid = step.aWon ? entry.uidA : entry.uidB;
+
+  const nextA = {
+    uid: entry.uidA,
+    handle: pubA.handle || gA.handle || entry.handleA || "",
+    name: pubA.name || gA.name || entry.nameA || "Player",
+    color: pubA.color || gA.color || "#71e3ed",
+    flag: pubA.flag !== undefined ? (pubA.flag || "") : (gA.flag || ""),
+    rating: step.afterA,
+    peak: Math.max(gA.peak || ELO_START, step.afterA),
+    matches: matchesA + 1,
+    wins: (gA.wins || 0) + (step.aWon ? 1 : 0),
+    lastDelta: step.deltaA,
+    lastMatchId: m.id,
+    updatedAt: now
+  };
+
+  const nextB = {
+    uid: entry.uidB,
+    handle: pubB.handle || gB.handle || entry.handleB || "",
+    name: pubB.name || gB.name || entry.nameB || "Player",
+    color: pubB.color || gB.color || "#9c85ff",
+    flag: pubB.flag !== undefined ? (pubB.flag || "") : (gB.flag || ""),
+    rating: step.afterB,
+    peak: Math.max(gB.peak || ELO_START, step.afterB),
+    matches: matchesB + 1,
+    wins: (gB.wins || 0) + (!step.aWon ? 1 : 0),
+    lastDelta: step.deltaB,
+    lastMatchId: m.id,
+    updatedAt: now
+  };
+
+  const matchRecord = {
+    id: m.id,
+    completedAt: m.completedAt || now,
+    submittedBy: myUid,
+    p1Uid: entry.uidA,
+    p2Uid: entry.uidB,
+    winnerUid,
+    p1Before: step.beforeA,
+    p1After: step.afterA,
+    p1Delta: step.deltaA,
+    p2Before: step.beforeB,
+    p2After: step.afterB,
+    p2Delta: step.deltaB,
+    matchType: m.matchType || "casual",
+    legsA: step.legsA,
+    legsB: step.legsB
+  };
+
+  const updates = {};
+  updates[`globalEloMatches/${m.id}`] = matchRecord;
+  updates[`globalElo/${entry.uidA}`] = nextA;
+  updates[`globalElo/${entry.uidB}`] = nextB;
+  await db.ref().update(updates);
+
+  const targetMatch = (state.completedMatches || []).find(x => x.id === m.id);
+  if (targetMatch) {
+    targetMatch.globalEloDelta = {
+      [pA.id]: { before: step.beforeA, after: step.afterA, delta: step.deltaA },
+      [pB.id]: { before: step.beforeB, after: step.afterB, delta: step.deltaB }
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+
+  const fmtD = (d) => `${d > 0 ? "+" : ""}${d}`;
+  toast(`Global Elo: ${nextA.name} ${fmtD(step.deltaA)} · ${nextB.name} ${fmtD(step.deltaB)}`, "em");
+  return { done: true };
+}
+
+async function flushPendingGlobalElo() {
+  if (!isSignedInAccount()) return;
+  const queue = loadPendingGlobalEloQueue();
+  if (!queue.length) return;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+
+  const remaining = [];
+  for (const item of queue) {
+    try {
+      await processGlobalEloSubmission(item);
+    } catch (err) {
+      if (!/permission_denied/i.test(err?.message || "")) {
+        remaining.push(item);
+      } else {
+        console.warn("Global Elo submission denied (unapproved link or duplicate):", err);
+      }
+    }
+  }
+  savePendingGlobalEloQueue(remaining);
+}
+
+function queueGlobalEloForMatch(completedMatch) {
+  if (!isSignedInAccount() || !completedMatch || typeof isRatedEloMatch !== "function") return;
+  if (!isRatedEloMatch(completedMatch)) return;
+  const pA = completedMatch.players[0];
+  const pB = completedMatch.players[1];
+  const infoA = getPlayer(pA.id);
+  const infoB = getPlayer(pB.id);
+  if (!infoA?.linkedUid || !infoB?.linkedUid || infoA.linkedUid === infoB.linkedUid) return;
+
+  const queue = loadPendingGlobalEloQueue();
+  if (!queue.some(x => x.match?.id === completedMatch.id)) {
+    const cleanMatch = JSON.parse(JSON.stringify(completedMatch));
+    cleanMatch.undoStack = [];
+    queue.push({
+      uidA: infoA.linkedUid,
+      uidB: infoB.linkedUid,
+      handleA: infoA.linkedHandle || "",
+      handleB: infoB.linkedHandle || "",
+      nameA: infoA.name || "Player",
+      nameB: infoB.name || "Player",
+      match: cleanMatch
+    });
+    savePendingGlobalEloQueue(queue);
+  }
+  flushPendingGlobalElo();
 }
 
 /* ============================================================================
@@ -364,7 +584,8 @@ async function syncAccountNow(manual = false) {
       p.updatedAt = Date.now();
       await Promise.all([
         db.ref(`users/${uid}/profile`).set(p),
-        db.ref(`publicProfiles/${uid}`).set(buildPublicProfile(p))
+        db.ref(`publicProfiles/${uid}`).set(buildPublicProfile(p)),
+        ensureMyGlobalEloProfile(db, p)
       ]);
     }
 
@@ -376,6 +597,7 @@ async function syncAccountNow(manual = false) {
     ui.account.pendingSync = false;
     saveAccountMeta({ lastSyncedAt: ui.account.lastSyncedAt, pendingSync: false });
     await flushPendingFriendMatches();
+    await flushPendingGlobalElo();
     if (manual) toast("Synced to cloud", "em");
   } catch (err) {
     console.error("Cloud sync failed:", err);
@@ -754,6 +976,7 @@ function notifyMatchCompleted(completedMatch, matchType = "x01") {
   if (isSignedInAccount()) {
     scheduleAccountSync(true);
     deliverSharedMatchToLinkedFriends(completedMatch, matchType);
+    if (matchType === "x01") queueGlobalEloForMatch(completedMatch);
   }
 }
 
@@ -1018,6 +1241,8 @@ async function onSignedInUser(fbUser) {
     }
 
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    await ensureMyGlobalEloProfile(db, profile).catch(() => {});
+    startGlobalEloListener(db);
     startInboxListener(db, uid);
     startLinkRequestListeners(db, uid);
     await syncAccountNow(false);
@@ -1065,10 +1290,12 @@ function initAccountSystem() {
       } else {
         stopInboxListener();
         stopLinkRequestListeners();
+        stopGlobalEloListener();
         ui.account.user = null;
         ui.account.profile = null;
         ui.account.incomingLinkRequests = [];
         ui.account.approvedLinks = [];
+        ui.account.globalEloMap = {};
         ui.account.syncStatus = "guest";
         ui.account.error = "";
         refreshAccountUI();
@@ -1156,6 +1383,7 @@ async function signOutOfficialAccount() {
     const { auth } = await ensureFirebaseApp();
     stopInboxListener();
     stopLinkRequestListeners();
+    stopGlobalEloListener();
     clearTimeout(accountSyncTimer);
     await auth.signOut();
     if (typeof cloudReady !== "undefined") cloudReady = null;
@@ -1163,6 +1391,7 @@ async function signOutOfficialAccount() {
     ui.account.profile = null;
     ui.account.incomingLinkRequests = [];
     ui.account.approvedLinks = [];
+    ui.account.globalEloMap = {};
     ui.account.syncStatus = "guest";
     ui.account.error = "";
     toast("Signed out — local data kept in guest mode", "am");

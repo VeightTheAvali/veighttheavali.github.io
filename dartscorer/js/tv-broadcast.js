@@ -907,7 +907,7 @@ function renderTaleOfTapeHTML(m) {
           </div>
         </div>
         <div class="tv-tot-rows">
-          ${tot.e1 && tot.e2 && !String(p1.id).startsWith("bot_") && !String(p2.id).startsWith("bot_") ? row("ELO RATING", `${tot.e1.rating}${tot.e1.provisional ? "?" : ""}`, `${tot.e2.rating}${tot.e2.provisional ? "?" : ""}`) : ""}
+          ${tot.e1 && tot.e2 && !String(p1.id).startsWith("bot_") && !String(p2.id).startsWith("bot_") ? row("ELO RATING", formatEloShort(tot.e1), formatEloShort(tot.e2)) : ""}
           ${row("HEAD-TO-HEAD WINS", h2h.p1Wins, h2h.p2Wins)}
           ${row("CAREER 3-DART AVG", c1.avg3.toFixed(1), c2.avg3.toFixed(1))}
           ${row("FIRST 9-DART AVG", c1.first9.toFixed(1), c2.first9.toFixed(1))}
