@@ -799,6 +799,7 @@ function renderStatsTab() {
   const bands = { "180": 0, "171-179": 0, "140-170": 0, "120-139": 0, "100-119": 0, "80-99": 0, "60-79": 0, "40-59": 0, "<40": 0, "Bust": 0 };
   const heatPoints = [];
   const segCounts = {};
+  const segMeta = {};
 
   matches.forEach(m => {
     const targetPids = f.playerId === "all" ? humanIds(m) : [f.playerId];
@@ -834,9 +835,15 @@ function renderStatsTab() {
         else if (v.points >= 40) bands["40-59"]++;
         else bands["<40"]++;
 
-        (v.darts || []).forEach(d => {
+        (v.darts || []).forEach((d, dIdx) => {
           if (typeof d.x === "number" && typeof d.y === "number") heatPoints.push({ x: d.x, y: d.y });
-          if (d.label && d.label !== "MISS") segCounts[d.label] = (segCounts[d.label] || 0) + 1;
+          if (d.label && d.label !== "MISS") {
+            segCounts[d.label] = (segCounts[d.label] || 0) + 1;
+            if (!segMeta[d.label]) segMeta[d.label] = { hits: 0, points: 0, checkouts: 0 };
+            segMeta[d.label].hits += 1;
+            segMeta[d.label].points += (d.points || 0);
+            if (v.isCheckout && dIdx === (v.darts.length - 1)) segMeta[d.label].checkouts += 1;
+          }
         });
       });
 
@@ -880,8 +887,9 @@ function renderStatsTab() {
           </div>
         </div>
         <div style="display:flex;justify-content:center;padding:4px 0;">
-          <canvas id="stats-heat-cv" style="width:${heatSize}px;height:${heatSize}px;"></canvas>
+          <canvas id="stats-heat-cv" style="width:${heatSize}px;height:${heatSize}px;${f.heatMode === "segment" ? "cursor:crosshair;" : ""}"></canvas>
         </div>
+        ${f.heatMode === "segment" ? `<div id="stats-heat-inspect" class="order-item num" style="margin:6px 0; padding:8px 10px; justify-content:center;"><span class="text-xs muted">Hover or tap any segment on the board to inspect stats.</span></div>` : ""}
         <div class="text-xs muted" style="text-align:center;">${heatCaption}</div>
       </div>
     `;
@@ -892,10 +900,65 @@ function renderStatsTab() {
       cv.width = heatSize * dpr; cv.height = heatSize * dpr;
       const ctx = cv.getContext("2d");
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      drawDartboardVector(ctx, heatSize / 2, heatSize / 2, heatSize / 2, {
-        heatPoints: f.heatMode === "thermal" ? heatPoints : null,
-        segmentCounts: f.heatMode === "segment" ? segCounts : null
-      });
+
+      const drawHeat = (hl = null) => {
+        ctx.clearRect(0, 0, heatSize, heatSize);
+        drawDartboardVector(ctx, heatSize / 2, heatSize / 2, heatSize / 2, {
+          heatPoints: f.heatMode === "thermal" ? heatPoints : null,
+          segmentCounts: f.heatMode === "segment" ? segCounts : null,
+          highlightTarget: hl
+        });
+      };
+      drawHeat(null);
+
+      if (f.heatMode === "segment" && typeof hitTestBoard === "function") {
+        const rankMap = {};
+        Object.entries(segCounts)
+          .sort((a, b) => b[1] - a[1])
+          .forEach(([lbl], i) => { rankMap[lbl] = i + 1; });
+
+        let lastLbl = "";
+        const inspectEl = document.getElementById("stats-heat-inspect");
+        const updateHover = (e) => {
+          const rect = cv.getBoundingClientRect();
+          const nx = ((e.clientX - rect.left) - rect.width / 2) / (rect.width / 2);
+          const ny = ((e.clientY - rect.top) - rect.height / 2) / (rect.height / 2);
+          const hit = hitTestBoard(nx, ny);
+          const lbl = hit && hit.label !== "MISS" ? hit.label : "";
+          if (lbl === lastLbl) return;
+          lastLbl = lbl;
+          drawHeat(lbl ? parseTargetHighlight(lbl) : null);
+          if (!inspectEl) return;
+          if (!lbl) {
+            inspectEl.innerHTML = `<span class="text-xs muted">Hover or tap any segment on the board to inspect stats.</span>`;
+            return;
+          }
+          const sm = segMeta[lbl] || { hits: 0, points: 0, checkouts: 0 };
+          const pct = segTotal ? ((sm.hits / segTotal) * 100).toFixed(1) : "0.0";
+          const rk = rankMap[lbl];
+          const coBit = sm.checkouts > 0 ? ` · <span style="color:var(--emerald-text);">${sm.checkouts} CO</span>` : "";
+          inspectEl.innerHTML = `
+            <div class="row-between" style="width:100%; gap:8px; flex-wrap:wrap;">
+              <div class="row" style="gap:6px;">
+                <span class="pill pill-em fw-bold">${esc(lbl)}</span>
+                <span class="text-xs muted">${hit.points} pts</span>
+                ${rk ? `<span class="pill" style="font-size:10px;">#${rk}</span>` : ""}
+              </div>
+              <div class="text-xs">
+                <strong>${sm.hits}</strong> hit${sm.hits === 1 ? "" : "s"} (${pct}%) · <strong>${sm.points.toLocaleString()}</strong> pts${coBit}
+              </div>
+            </div>
+          `;
+        };
+        cv.addEventListener("pointermove", updateHover);
+        cv.addEventListener("pointerdown", updateHover);
+        cv.addEventListener("pointerleave", () => {
+          if (!lastLbl) return;
+          lastLbl = "";
+          drawHeat(null);
+          if (inspectEl) inspectEl.innerHTML = `<span class="text-xs muted">Hover or tap any segment on the board to inspect stats.</span>`;
+        });
+      }
     });
     return;
   }
