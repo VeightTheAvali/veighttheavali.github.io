@@ -272,6 +272,15 @@ function triggerAppInstall() {
     if (onlineRoomParam && typeof openOnlineMatchSheet === "function") {
       setTimeout(() => openOnlineMatchSheet(onlineRoomParam), 250);
     }
+    const profileParam = (params.get("profile") || "").trim();
+    if (profileParam && typeof openPublicProfileByHandle === "function") {
+      try {
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.searchParams.delete("profile");
+        history.replaceState(null, "", cleanUrl.toString());
+      } catch (_) {}
+      setTimeout(() => openPublicProfileByHandle(profileParam), 260);
+    }
     if (getActiveMatch()) {
       scheduleBotThrowIfNeeded();
     }

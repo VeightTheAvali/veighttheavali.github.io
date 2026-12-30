@@ -30,18 +30,13 @@ function renderPlayersTab() {
           <span class="pill pill-em num">${globalLb.length} official</span>
         </div>
       </div>
-      ${!signedIn ? `
-        <div class="card">
-          <div class="text-xs muted mb-2">Sign in to view the live server-side Global Elo leaderboard and compete for global rank against other official accounts.</div>
-          <button class="btn btn-sm btn-primary btn-block" onclick="openAccountSheet()">${uiIcon("user", 14)} Sign In</button>
-        </div>
-      ` : globalLb.length ? `
+      ${globalLb.length ? `
         <div class="card-grid-2">
           ${globalLb.map(r => {
             const isMe = r.uid === myUid;
             const allBadges = [...(Array.isArray(r.specialBadges) ? r.specialBadges : []), ...(Array.isArray(r.badges) ? r.badges : [])];
             return `
-              <div class="order-item" style="border-left:4px solid ${r.color || "#71e3ed"}; padding:10px; flex-direction:column; align-items:stretch; gap:8px;">
+              <div class="order-item" style="border-left:4px solid ${r.color || "#71e3ed"}; padding:10px; flex-direction:column; align-items:stretch; gap:8px; cursor:pointer;" onclick="openPublicProfile('${r.uid}')">
                 <div class="row-between">
                   <div class="row" style="min-width:0;">
                     <span class="pill num" style="padding:2px 6px;">${r.rank ? "#" + r.rank : "—"}</span>
@@ -103,7 +98,7 @@ function renderPlayersTab() {
         const elo = getPlayerElo(p.id);
         const isSelf = signedIn && p.linkedUid === ui.account.user.uid;
         const linkBadge = p.linkedUid
-          ? `<span class="pill ${isSelf ? "pill-em" : "pill-sky"}" style="padding:1px 6px;margin-left:5px;">${isSelf ? "YOU" : "@" + esc(p.linkedHandle || "official")}</span>`
+          ? `<button type="button" class="pill ${isSelf ? "pill-em" : "pill-sky"}" style="padding:1px 6px;margin-left:5px;cursor:pointer;" onclick="openPublicProfile('${p.linkedUid}')" title="Open official profile">${isSelf ? "YOU" : "@" + esc(p.linkedHandle || "official")}</button>`
           : p.pendingLinkUid
             ? `<span class="pill pill-am" style="padding:1px 6px;margin-left:5px;">Pending @${esc(p.pendingLinkHandle || "")}</span>`
             : "";

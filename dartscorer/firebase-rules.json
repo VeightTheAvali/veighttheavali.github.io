@@ -30,31 +30,31 @@
       ".write": "auth != null && root.child('handles').child('veight').val() === auth.uid"
     },
     "seasons": {
-      ".read": "auth != null",
+      ".read": true,
       ".write": "auth != null && root.child('handles').child('veight').val() === auth.uid"
     },
     "handles": {
-      ".read": "auth != null",
+      ".read": true,
       "$handle": {
-        ".read": "auth != null",
+        ".read": true,
         ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (root.child('handles').child('veight').val() === auth.uid || (!data.exists() && newData.val() === auth.uid) || (data.val() === auth.uid && !newData.exists()))"
       }
     },
     "publicProfiles": {
-      ".read": "auth != null",
+      ".read": true,
       "$uid": {
-        ".read": "auth != null",
+        ".read": true,
         ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (auth.uid === $uid || root.child('handles').child('veight').val() === auth.uid)"
       }
     },
     "globalElo": {
-      ".read": "auth != null",
+      ".read": true,
       "$uid": {
         ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (auth.uid === $uid || root.child('handles').child('veight').val() === auth.uid || root.child('users').child($uid).child('approvedLinks').child(auth.uid).exists() || (newData.child('lastOnlineRoom').isString() && newData.child('lastOnlineRoom').val() !== '' && root.child('onlineMatches').child(newData.child('lastOnlineRoom').val()).child('host/uid').val() === auth.uid && root.child('onlineMatches').child(newData.child('lastOnlineRoom').val()).child('guest/uid').val() === $uid))"
       }
     },
     "globalEloMatches": {
-      ".read": "auth != null",
+      ".read": true,
       ".write": "auth != null && root.child('handles').child('veight').val() === auth.uid",
       "$matchId": {
         ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (root.child('handles').child('veight').val() === auth.uid || (!data.exists() && newData.child('submittedBy').val() === auth.uid && (((newData.child('p1Uid').val() === auth.uid || root.child('users').child(newData.child('p1Uid').val()).child('approvedLinks').child(auth.uid).exists()) && (newData.child('p2Uid').val() === auth.uid || root.child('users').child(newData.child('p2Uid').val()).child('approvedLinks').child(auth.uid).exists())) || (newData.child('onlineRoomCode').isString() && newData.child('onlineRoomCode').val() !== '' && root.child('onlineMatches').child(newData.child('onlineRoomCode').val()).child('host/uid').val() === auth.uid && root.child('onlineMatches').child(newData.child('onlineRoomCode').val()).child('guest/uid').val() === newData.child('p2Uid').val()))))"

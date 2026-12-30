@@ -583,14 +583,30 @@ function buildCloudSyncPayload() {
    ACCOUNT SYNC & PUBLIC PROFILE HELPERS
    ============================================================================ */
 function buildPublicProfile(profile) {
+  const sp = typeof getSelfPlayer === "function" ? getSelfPlayer() : null;
+  const pubStats = sp && typeof buildPublicStatsSnapshot === "function"
+    ? buildPublicStatsSnapshot(sp.id)
+    : (profile.publicStats || null);
   return {
     uid: profile.uid,
     handle: profile.handle || "",
     name: profile.name || "Player",
+    nickname: profile.nickname || "",
+    pronouns: profile.pronouns || "",
+    bio: profile.bio || "",
     color: profile.color || "#71e3ed",
     flag: profile.flag || "",
     seed: profile.seed || "",
     favDouble: profile.favDouble || "",
+    sigCheckout: profile.sigCheckout || "",
+    gearBarrels: profile.gearBarrels || "",
+    gearWeight: profile.gearWeight || "",
+    gearSetup: profile.gearSetup || "",
+    bannerId: profile.bannerId || "cyan",
+    avatarEmoji: profile.avatarEmoji || "",
+    avatarDataUrl: profile.avatarDataUrl || "",
+    hideStats: !!profile.hideStats,
+    publicStats: pubStats,
     updatedAt: Date.now()
   };
 }
@@ -1407,7 +1423,8 @@ function initAccountSystem() {
     }
   });
 
-  ensureFirebaseApp().then(({ auth }) => {
+  ensureFirebaseApp().then(({ auth, db }) => {
+    startGlobalEloListener(db);
     auth.onAuthStateChanged(fbUser => {
       ui.account.ready = true;
       if (fbUser && !fbUser.isAnonymous) {
@@ -1704,7 +1721,12 @@ function openAccountSheet() {
           <input class="input" id="acc-edit-handle" value="${esc(p.handle || "")}" placeholder="yourhandle" maxlength="20">
           <button class="btn btn-sm" onclick="saveAccountHandle()">Save</button>
         </div>
-        ${p.handle ? `<button class="btn btn-xs btn-ghost btn-block" onclick="openMyLinkQRSheet()">Show Friend Link QR Code (@${esc(p.handle)})</button>` : ""}
+        ${p.handle ? `
+          <div class="grid-2">
+            <button class="btn btn-xs btn-primary" onclick="accountSheetOpen=false; openPublicProfile('${a.user.uid}')">${uiIcon("user", 12)} My Profile</button>
+            <button class="btn btn-xs btn-ghost" onclick="openMyLinkQRSheet()">Link QR (@${esc(p.handle)})</button>
+          </div>
+        ` : `<button class="btn btn-xs btn-primary btn-block" onclick="accountSheetOpen=false; openPublicProfile('${a.user.uid}')">${uiIcon("user", 12)} View / Edit My Profile</button>`}
       </div>
 
       <div class="card">
