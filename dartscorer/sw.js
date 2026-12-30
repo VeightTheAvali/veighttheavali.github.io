@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "ochepro-offline-v19";
+const CACHE_NAME = "ochepro-offline-v20";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
@@ -33,7 +33,7 @@ const PRECACHE_URLS = [
   "./js/practice-engine.js",
   "./js/tournaments.js",
   "./js/koth.js",
-  "./js/pro-analytics.js",
+  "./js/coach-engine.js",
   "./js/online-match.js",
   "./js/players-data.js",
   "./js/router.js",
