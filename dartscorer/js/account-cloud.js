@@ -79,6 +79,10 @@ function isSignedInAccount() {
   return !!(ui.account && ui.account.user && ui.account.user.uid);
 }
 
+function isAdminAccount() {
+  return isSignedInAccount() && cleanHandle(ui.account.profile?.handle || "") === "veight";
+}
+
 function getSelfPlayer() {
   if (!isSignedInAccount()) return null;
   const uid = ui.account.user.uid;
@@ -1720,10 +1724,11 @@ function openAccountSheet() {
           <strong>Cloud:</strong> Profile, roster, finished X01 &amp; Cricket matches, practice history, tournaments, and matches played on friends' devices.<br>
           <strong>Local only:</strong> In-progress matches, undo history, keypad &amp; TV preferences.
         </div>
-        <div class="grid-2">
+        <div class="grid-2 ${isAdminAccount() ? "mb-2" : ""}">
           <button class="btn btn-sm btn-primary" onclick="syncAccountNow(true)" ${a.syncStatus === "syncing" ? "disabled" : ""}>${uiIcon("cloud", 14)} Sync Now</button>
           <button class="btn btn-sm btn-danger" onclick="signOutOfficialAccount()">${uiIcon("logout", 14)} Sign Out</button>
         </div>
+        ${isAdminAccount() ? `<button class="btn btn-xs btn-ghost btn-block" onclick="confirmRecalculateGlobalElo()">${uiIcon("rotateCcw", 12)} Recalculate Global Elo from Matches</button>` : ""}
       </div>
     `);
     return;
@@ -1970,4 +1975,95 @@ function openIncomingLinkParamSheet(rawHandle) {
     `}
     <button class="btn btn-xs btn-ghost btn-block mt-1" onclick="closeSheet()">Cancel</button>
   `);
+}
+
+function confirmRecalculateGlobalElo() {
+  if (!isAdminAccount()) return;
+  openConfirm({
+    title: "Recalculate Global Elo?",
+    message: "This resets and replays all Global Rated 1v1 X01 matches on this device in chronological order using the current Elo formula (length, start score, In/Out rules, and placements).",
+    confirmText: "Recalculate",
+    onConfirm: recalculateGlobalEloFromHistory
+  });
+}
+
+async function recalculateGlobalEloFromHistory() {
+  if (!isAdminAccount()) return;
+  const rated = (state.completedMatches || [])
+    .filter(m => {
+      if (!isRatedEloMatch(m)) return false;
+      const iA = getPlayer(m.players[0].id);
+      const iB = getPlayer(m.players[1].id);
+      return !!(iA?.linkedUid && iB?.linkedUid && iA.linkedUid !== iB.linkedUid);
+    })
+    .slice()
+    .sort((a, b) => (a.completedAt || a.createdAt || 0) - (b.completedAt || b.createdAt || 0));
+
+  if (!rated.length) {
+    toast("No Global Rated 1v1 X01 matches found to recalculate", "am");
+    return;
+  }
+
+  try {
+    const { db } = await ensureFirebaseApp();
+    const myUid = ui.account.user.uid;
+    const touchedUids = new Set();
+    rated.forEach(m => {
+      touchedUids.add(getPlayer(m.players[0].id).linkedUid);
+      touchedUids.add(getPlayer(m.players[1].id).linkedUid);
+    });
+
+    // Reset touched players' globalElo records to 1000 / 0 matches
+    const pubProfiles = {};
+    for (const targetUid of touchedUids) {
+      const snap = await db.ref(`publicProfiles/${targetUid}`).once("value");
+      pubProfiles[targetUid] = snap.val() || {};
+      const curSnap = await db.ref(`globalElo/${targetUid}`).once("value");
+      const cur = curSnap.val() || {};
+      await db.ref(`globalElo/${targetUid}`).set({
+        uid: targetUid,
+        handle: pubProfiles[targetUid].handle || cur.handle || "",
+        name: pubProfiles[targetUid].name || cur.name || "Player",
+        color: pubProfiles[targetUid].color || cur.color || "#71e3ed",
+        flag: pubProfiles[targetUid].flag || cur.flag || "",
+        rating: ELO_START,
+        peak: ELO_START,
+        matches: 0,
+        wins: 0,
+        lastDelta: 0,
+        lastMatchId: "",
+        history: [],
+        badges: Array.isArray(cur.badges) ? cur.badges : [],
+        updatedAt: Date.now()
+      });
+    }
+
+    // Clear old globalEloMatches for these matches and replay chronologically
+    let replayed = 0;
+    for (const m of rated) {
+      const pA = m.players[0];
+      const pB = m.players[1];
+      const infoA = getPlayer(pA.id);
+      const infoB = getPlayer(pB.id);
+      delete m.globalEloDelta;
+      await db.ref(`globalEloMatches/${m.id}`).remove().catch(() => {});
+      await processGlobalEloSubmission({
+        uidA: infoA.linkedUid,
+        uidB: infoB.linkedUid,
+        handleA: infoA.linkedHandle || "",
+        handleB: infoB.linkedHandle || "",
+        nameA: infoA.name || "Player",
+        nameB: infoB.name || "Player",
+        match: m
+      });
+      replayed++;
+    }
+
+    saveState();
+    toast(`Recalculated Global Elo across ${replayed} match${replayed === 1 ? "" : "es"}`, "em");
+    if (accountSheetOpen) openAccountSheet();
+    render();
+  } catch (err) {
+    toast(friendlyAuthError(err), "cr");
+  }
 }

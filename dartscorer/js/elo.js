@@ -84,25 +84,34 @@ function calculateMatchEloStep(beforeA, matchesA, beforeB, matchesB, m, statsObj
 
   const baseK = (n) => (n < 15 ? 30 : 22);
   const typeMult = m.matchType === "tournament" ? 1.2 : m.matchType === "league" ? 1.1 : 1.0;
-  const lenMult = clampNum(0.65 + Math.log2(totalLegs) * 0.22, 0.65, 1.35);
+  const lenMult = clampNum(0.60 + Math.log2(totalLegs) * 0.25, 0.60, 2.00);
+  const startScore = Number(m.config?.startScore) || 501;
+  const scoreMult = clampNum(Math.pow(startScore / 501, 0.35), 0.70, 1.40);
+  const outMode = m.config?.outMode || "double";
+  const inMode = m.config?.inMode || "straight";
+  const outMult = outMode === "straight" ? 0.75 : outMode === "master" ? 0.95 : 1.00;
+  const inMult = inMode === "double" ? 1.08 : inMode === "master" ? 1.03 : 1.00;
+  const matchScale = clampNum(lenMult * scoreMult * outMult * inMult, 0.45, 2.30);
 
   // During the 5 placement games, allow large calibration jumps based on absolute
-  // darts performance (3DA + checkout % + match dominance + opponent strength)
+  // darts performance (3DA + checkout % + match dominance + opponent strength),
+  // discounted for Straight/Master Out so easier finishing can't cheese GM
+  const outAvgAdj = outMode === "straight" ? 0.85 : outMode === "master" ? 0.94 : 1.00;
   const calcPlacementDelta = (before, oppBefore, sSelf, won, legShare) => {
-    const avgTarget = clampNum(300 + (sSelf.avg3 || 0) * 16.5, 350, 2350);
-    const coBonus = (sSelf.coAtt || 0) > 0 ? clampNum(((sSelf.coPct || 0) - 25) * 4.5, -120, 220) : 0;
+    const avgTarget = clampNum(300 + (sSelf.avg3 || 0) * outAvgAdj * 16.5, 350, 2350);
+    const coBonus = (sSelf.coAtt || 0) > 0 ? clampNum(((sSelf.coPct || 0) * outAvgAdj - 25) * 4.5, -120, 220) : 0;
     const resultAdj = (won ? 110 : -110) + (legShare - 0.5) * 140 + clampNum((oppBefore - ELO_START) * 0.25, -150, 250);
     const targetRating = clampNum(avgTarget + coBonus + resultAdj, ELO_MIN, ELO_MAX);
-    const weight = clampNum(0.38 * lenMult * typeMult, 0.26, 0.52);
+    const weight = clampNum(0.38 * matchScale * typeMult, 0.22, 0.62);
     return Math.round((targetRating - before) * weight);
   };
 
   let deltaA = matchesA < ELO_PROVISIONAL_MATCHES
     ? calcPlacementDelta(beforeA, beforeB, sA, aWon, legShareA)
-    : Math.round(baseK(matchesA) * typeMult * lenMult * (effA - expA));
+    : Math.round(baseK(matchesA) * typeMult * matchScale * (effA - expA));
   let deltaB = matchesB < ELO_PROVISIONAL_MATCHES
     ? calcPlacementDelta(beforeB, beforeA, sB, !aWon, 1 - legShareA)
-    : Math.round(baseK(matchesB) * typeMult * lenMult * (effB - expB));
+    : Math.round(baseK(matchesB) * typeMult * matchScale * (effB - expB));
 
   if (aWon) {
     if (deltaA < 1) deltaA = 1;
