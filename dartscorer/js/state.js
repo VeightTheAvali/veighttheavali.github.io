@@ -164,6 +164,8 @@ const ui = {
     syncStatus: "guest", // guest | syncing | synced | offline | error
     lastSyncedAt: 0,
     pendingSync: false,
+    incomingLinkRequests: [],
+    approvedLinks: [],
     error: "",
     busy: false
   },

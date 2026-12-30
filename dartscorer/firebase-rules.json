@@ -38,10 +38,24 @@
           ".read": "auth != null && auth.uid === $uid",
           ".write": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider !== 'anonymous'"
         },
+        "linkRequests": {
+          ".read": "auth != null && auth.uid === $uid",
+          "$fromUid": {
+            ".read": "auth != null && (auth.uid === $uid || auth.uid === $fromUid)",
+            ".write": "auth != null && (auth.uid === $uid || (auth.token.firebase.sign_in_provider !== 'anonymous' && auth.uid === $fromUid && (!newData.exists() || newData.child('fromUid').val() === auth.uid)))"
+          }
+        },
+        "approvedLinks": {
+          ".read": "auth != null && auth.uid === $uid",
+          "$fromUid": {
+            ".read": "auth != null && (auth.uid === $uid || auth.uid === $fromUid)",
+            ".write": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider !== 'anonymous'"
+          }
+        },
         "inboxMatches": {
           ".read": "auth != null && auth.uid === $uid",
           "$matchId": {
-            ".write": "auth != null && (auth.uid === $uid || (auth.token.firebase.sign_in_provider !== 'anonymous' && !data.exists() && newData.child('fromUid').val() === auth.uid))"
+            ".write": "auth != null && (auth.uid === $uid || (auth.token.firebase.sign_in_provider !== 'anonymous' && !data.exists() && newData.child('fromUid').val() === auth.uid && root.child('users').child($uid).child('approvedLinks').child(auth.uid).exists()))"
           }
         }
       }

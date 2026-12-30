@@ -24,7 +24,9 @@ function renderPlayersTab() {
         const isSelf = typeof isSignedInAccount === "function" && isSignedInAccount() && p.linkedUid === ui.account.user.uid;
         const linkBadge = p.linkedUid
           ? `<span class="pill ${isSelf ? "pill-em" : "pill-sky"}" style="padding:1px 6px;margin-left:5px;">${isSelf ? "YOU" : "@" + esc(p.linkedHandle || "official")}</span>`
-          : "";
+          : p.pendingLinkUid
+            ? `<span class="pill pill-am" style="padding:1px 6px;margin-left:5px;">Pending @${esc(p.pendingLinkHandle || "")}</span>`
+            : "";
         return `
           <div class="order-item" style="border-left:4px solid ${p.color}; padding:10px; flex-direction:column; align-items:stretch; gap:8px;">
             <div class="row-between">

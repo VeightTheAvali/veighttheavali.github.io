@@ -13,6 +13,9 @@
 let firebaseAppPromise = null;
 let accountSyncTimer = null;
 let accountInboxUnsub = null;
+let accountLinkReqUnsub = null;
+let accountApprovedUnsub = null;
+let pendingApprovalUnsubs = [];
 let accountSyncInFlight = false;
 let accountSheetOpen = false;
 
@@ -411,29 +414,295 @@ async function linkPlayerToOfficialAccount(playerId, rawHandle, pullAppearance =
   if (!p) return;
   try {
     const pub = await lookupAccountByHandle(rawHandle);
-    const existingWithUid = state.players.find(x => x.id !== playerId && x.linkedUid === pub.uid);
+    const existingWithUid = state.players.find(x => x.id !== playerId && (x.linkedUid === pub.uid || x.pendingLinkUid === pub.uid));
     if (existingWithUid) {
-      toast(`@${pub.handle} is already linked to ${existingWithUid.name}`, "am");
+      toast(`@${pub.handle} is already linked or pending on ${existingWithUid.name}`, "am");
       return;
     }
-    p.linkedUid = pub.uid;
-    p.linkedHandle = pub.handle;
-    p.isSelf = isSignedInAccount() && pub.uid === ui.account.user.uid;
+
+    const isSelfTarget = isSignedInAccount() && pub.uid === ui.account.user.uid;
+    if (isSelfTarget) {
+      p.linkedUid = pub.uid;
+      p.linkedHandle = pub.handle;
+      p.isSelf = true;
+      delete p.pendingLinkUid;
+      delete p.pendingLinkHandle;
+      delete p.pendingLinkPull;
+      p.updatedAt = Date.now();
+      if (pullAppearance) {
+        if (pub.name) p.name = pub.name;
+        if (pub.color) p.color = pub.color;
+        if (pub.flag !== undefined) p.flag = pub.flag || "";
+        if (pub.seed !== undefined) p.seed = pub.seed || "";
+        if (pub.favDouble !== undefined) p.favDouble = pub.favDouble || "";
+      }
+      if (ui.account.profile) ui.account.profile.primaryPlayerId = p.id;
+      saveState();
+      toast(`Linked ${p.name} to your account (@${pub.handle})`, "em");
+      closeSheet();
+      render();
+      return;
+    }
+
+    // Linking ANOTHER user requires being signed in so they know who to confirm
+    if (!isSignedInAccount()) {
+      toast("Sign in to your account first to send a link request", "am");
+      return;
+    }
+
+    const { db } = await ensureFirebaseApp();
+    const myUid = ui.account.user.uid;
+    const myHandle = ui.account.profile?.handle || "";
+    const myName = ui.account.profile?.name || ui.account.user.displayName || "Player";
+
+    // Check if they already approved us previously
+    const approvedSnap = await db.ref(`users/${pub.uid}/approvedLinks/${myUid}`).once("value");
+    if (approvedSnap.exists()) {
+      p.linkedUid = pub.uid;
+      p.linkedHandle = pub.handle;
+      p.isSelf = false;
+      delete p.pendingLinkUid;
+      delete p.pendingLinkHandle;
+      delete p.pendingLinkPull;
+      p.updatedAt = Date.now();
+      if (pullAppearance) {
+        if (pub.name) p.name = pub.name;
+        if (pub.color) p.color = pub.color;
+        if (pub.flag !== undefined) p.flag = pub.flag || "";
+        if (pub.seed !== undefined) p.seed = pub.seed || "";
+        if (pub.favDouble !== undefined) p.favDouble = pub.favDouble || "";
+      }
+      saveState();
+      toast(`Linked ${p.name} to @${pub.handle}`, "em");
+      closeSheet();
+      render();
+      return;
+    }
+
+    // Send confirmation request to the other user's account
+    await db.ref(`users/${pub.uid}/linkRequests/${myUid}`).set({
+      fromUid: myUid,
+      fromHandle: myHandle,
+      fromName: myName,
+      localPlayerId: p.id,
+      localPlayerName: p.name,
+      createdAt: Date.now()
+    });
+
+    p.pendingLinkUid = pub.uid;
+    p.pendingLinkHandle = pub.handle;
+    p.pendingLinkPull = !!pullAppearance;
     p.updatedAt = Date.now();
-    if (pullAppearance) {
+    saveState();
+    watchPendingLinkApprovals();
+    toast(`Link request sent to @${pub.handle} — waiting for confirmation`, "em");
+    closeSheet();
+    render();
+  } catch (err) {
+    toast(friendlyAuthError(err), "cr");
+  }
+}
+
+async function cancelPendingLinkRequest(playerId) {
+  const p = state.players.find(x => x.id === playerId);
+  if (!p || !p.pendingLinkUid) return;
+  const targetUid = p.pendingLinkUid;
+  const targetHandle = p.pendingLinkHandle || "";
+  try {
+    if (isSignedInAccount()) {
+      const { db } = await ensureFirebaseApp();
+      await db.ref(`users/${targetUid}/linkRequests/${ui.account.user.uid}`).remove().catch(() => {});
+    }
+  } catch (_) {}
+  delete p.pendingLinkUid;
+  delete p.pendingLinkHandle;
+  delete p.pendingLinkPull;
+  p.updatedAt = Date.now();
+  saveState();
+  watchPendingLinkApprovals();
+  toast(`Cancelled link request to @${targetHandle}`, "am");
+  closeSheet();
+  render();
+}
+
+function stopPendingApprovalWatchers() {
+  pendingApprovalUnsubs.forEach(fn => { try { fn(); } catch (_) {} });
+  pendingApprovalUnsubs = [];
+}
+
+async function finalizeApprovedPendingPlayer(p) {
+  if (!p || !p.pendingLinkUid) return;
+  const targetUid = p.pendingLinkUid;
+  const targetHandle = p.pendingLinkHandle || "";
+  const pull = p.pendingLinkPull !== false;
+  try {
+    const { db } = await ensureFirebaseApp();
+    const profSnap = await db.ref(`publicProfiles/${targetUid}`).once("value");
+    const pub = profSnap.val() || {};
+    p.linkedUid = targetUid;
+    p.linkedHandle = pub.handle || targetHandle;
+    p.isSelf = false;
+    delete p.pendingLinkUid;
+    delete p.pendingLinkHandle;
+    delete p.pendingLinkPull;
+    if (pull) {
       if (pub.name) p.name = pub.name;
       if (pub.color) p.color = pub.color;
       if (pub.flag !== undefined) p.flag = pub.flag || "";
       if (pub.seed !== undefined) p.seed = pub.seed || "";
       if (pub.favDouble !== undefined) p.favDouble = pub.favDouble || "";
     }
-    if (p.isSelf && ui.account.profile) {
-      ui.account.profile.primaryPlayerId = p.id;
-    }
+    p.updatedAt = Date.now();
     saveState();
-    toast(`Linked ${p.name} to @${pub.handle}`, "em");
-    closeSheet();
+    toast(`@${p.linkedHandle} confirmed your link request!`, "em");
+    watchPendingLinkApprovals();
     render();
+  } catch (err) {
+    console.error("Failed to finalize approved link:", err);
+  }
+}
+
+async function checkPendingLinkStatus(playerId, silent = false) {
+  const p = state.players.find(x => x.id === playerId);
+  if (!p || !p.pendingLinkUid || !isSignedInAccount()) return;
+  try {
+    const { db } = await ensureFirebaseApp();
+    const myUid = ui.account.user.uid;
+    const [appSnap, reqSnap] = await Promise.all([
+      db.ref(`users/${p.pendingLinkUid}/approvedLinks/${myUid}`).once("value"),
+      db.ref(`users/${p.pendingLinkUid}/linkRequests/${myUid}`).once("value")
+    ]);
+    if (appSnap.exists()) {
+      await finalizeApprovedPendingPlayer(p);
+      closeSheet();
+    } else if (!reqSnap.exists()) {
+      const h = p.pendingLinkHandle || "user";
+      delete p.pendingLinkUid;
+      delete p.pendingLinkHandle;
+      delete p.pendingLinkPull;
+      p.updatedAt = Date.now();
+      saveState();
+      watchPendingLinkApprovals();
+      toast(`@${h} declined your link request`, "am");
+      closeSheet();
+      render();
+    } else if (!silent) {
+      toast(`Still waiting for @${p.pendingLinkHandle} to confirm`, "am");
+    }
+  } catch (err) {
+    if (!silent) toast(friendlyAuthError(err), "cr");
+  }
+}
+
+async function watchPendingLinkApprovals() {
+  stopPendingApprovalWatchers();
+  if (!isSignedInAccount()) return;
+  const pendingPlayers = (state.players || []).filter(p => p.pendingLinkUid);
+  if (!pendingPlayers.length) return;
+  try {
+    const { db } = await ensureFirebaseApp();
+    const myUid = ui.account.user.uid;
+    pendingPlayers.forEach(pl => {
+      const pid = pl.id;
+      const targetUid = pl.pendingLinkUid;
+      const appRef = db.ref(`users/${targetUid}/approvedLinks/${myUid}`);
+      const fn = (snap) => {
+        if (snap.exists()) {
+          const cur = state.players.find(x => x.id === pid);
+          if (cur && cur.pendingLinkUid === targetUid) {
+            finalizeApprovedPendingPlayer(cur);
+          }
+        }
+      };
+      appRef.on("value", fn);
+      pendingApprovalUnsubs.push(() => appRef.off("value", fn));
+    });
+  } catch (_) {}
+}
+
+function stopLinkRequestListeners() {
+  if (accountLinkReqUnsub) { try { accountLinkReqUnsub(); } catch (_) {} accountLinkReqUnsub = null; }
+  if (accountApprovedUnsub) { try { accountApprovedUnsub(); } catch (_) {} accountApprovedUnsub = null; }
+  stopPendingApprovalWatchers();
+}
+
+function startLinkRequestListeners(db, userId) {
+  stopLinkRequestListeners();
+
+  let initialReqLoad = true;
+  const reqRef = db.ref(`users/${userId}/linkRequests`);
+  const reqHandler = (snap) => {
+    const val = snap.val();
+    const list = val && typeof val === "object"
+      ? Object.entries(val).map(([k, v]) => ({ id: k, ...(v || {}) })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+      : [];
+    const prevIds = new Set((ui.account.incomingLinkRequests || []).map(x => x.id));
+    ui.account.incomingLinkRequests = list;
+    if (!initialReqLoad) {
+      const fresh = list.filter(x => !prevIds.has(x.id));
+      if (fresh.length) {
+        const who = fresh[0].fromHandle ? `@${fresh[0].fromHandle}` : (fresh[0].fromName || "Someone");
+        toast(`${who} wants to link a guest player — confirm in Account`, "em");
+      }
+    }
+    initialReqLoad = false;
+    refreshAccountUI();
+  };
+  reqRef.on("value", reqHandler);
+  accountLinkReqUnsub = () => reqRef.off("value", reqHandler);
+
+  const appRef = db.ref(`users/${userId}/approvedLinks`);
+  const appHandler = (snap) => {
+    const val = snap.val();
+    ui.account.approvedLinks = val && typeof val === "object"
+      ? Object.entries(val).map(([k, v]) => ({ id: k, ...(v || {}) })).sort((a, b) => (b.approvedAt || 0) - (a.approvedAt || 0))
+      : [];
+    refreshAccountUI();
+  };
+  appRef.on("value", appHandler);
+  accountApprovedUnsub = () => appRef.off("value", appHandler);
+
+  watchPendingLinkApprovals();
+}
+
+async function approveLinkRequest(fromUid) {
+  if (!isSignedInAccount() || !fromUid) return;
+  const req = (ui.account.incomingLinkRequests || []).find(r => r.fromUid === fromUid || r.id === fromUid);
+  try {
+    const { db } = await ensureFirebaseApp();
+    const myUid = ui.account.user.uid;
+    await db.ref(`users/${myUid}/approvedLinks/${fromUid}`).set({
+      fromUid,
+      fromHandle: req?.fromHandle || "",
+      fromName: req?.fromName || "Player",
+      approvedAt: Date.now()
+    });
+    await db.ref(`users/${myUid}/linkRequests/${fromUid}`).remove();
+    toast(`Approved link with ${req?.fromHandle ? "@" + req.fromHandle : (req?.fromName || "user")}`, "em");
+  } catch (err) {
+    toast(friendlyAuthError(err), "cr");
+  }
+}
+
+async function declineLinkRequest(fromUid) {
+  if (!isSignedInAccount() || !fromUid) return;
+  const req = (ui.account.incomingLinkRequests || []).find(r => r.fromUid === fromUid || r.id === fromUid);
+  try {
+    const { db } = await ensureFirebaseApp();
+    await db.ref(`users/${ui.account.user.uid}/linkRequests/${fromUid}`).remove();
+    toast(`Declined request from ${req?.fromHandle ? "@" + req.fromHandle : (req?.fromName || "user")}`, "am");
+  } catch (err) {
+    toast(friendlyAuthError(err), "cr");
+  }
+}
+
+async function revokeApprovedLink(fromUid) {
+  if (!isSignedInAccount() || !fromUid) return;
+  const item = (ui.account.approvedLinks || []).find(a => a.fromUid === fromUid || a.id === fromUid);
+  try {
+    const { db } = await ensureFirebaseApp();
+    await db.ref(`users/${ui.account.user.uid}/approvedLinks/${fromUid}`).remove();
+    toast(`Revoked access for ${item?.fromHandle ? "@" + item.fromHandle : (item?.fromName || "user")}`, "am");
   } catch (err) {
     toast(friendlyAuthError(err), "cr");
   }
@@ -750,6 +1019,7 @@ async function onSignedInUser(fbUser) {
 
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     startInboxListener(db, uid);
+    startLinkRequestListeners(db, uid);
     await syncAccountNow(false);
 
     // If user hasn't claimed a local guest player as "Me" yet, offer picker when Account sheet is open or just signed in
@@ -794,8 +1064,11 @@ function initAccountSystem() {
         onSignedInUser(fbUser);
       } else {
         stopInboxListener();
+        stopLinkRequestListeners();
         ui.account.user = null;
         ui.account.profile = null;
+        ui.account.incomingLinkRequests = [];
+        ui.account.approvedLinks = [];
         ui.account.syncStatus = "guest";
         ui.account.error = "";
         refreshAccountUI();
@@ -882,11 +1155,14 @@ async function signOutOfficialAccount() {
   try {
     const { auth } = await ensureFirebaseApp();
     stopInboxListener();
+    stopLinkRequestListeners();
     clearTimeout(accountSyncTimer);
     await auth.signOut();
     if (typeof cloudReady !== "undefined") cloudReady = null;
     ui.account.user = null;
     ui.account.profile = null;
+    ui.account.incomingLinkRequests = [];
+    ui.account.approvedLinks = [];
     ui.account.syncStatus = "guest";
     ui.account.error = "";
     toast("Signed out — local data kept in guest mode", "am");
@@ -1019,8 +1295,10 @@ function openAccountSheet() {
   if (isSignedInAccount()) {
     const p = a.profile || {};
     const selfPlayer = getSelfPlayer();
-    const unlinkedGuests = state.players.filter(pl => !pl.linkedUid);
+    const unlinkedGuests = state.players.filter(pl => !pl.linkedUid && !pl.pendingLinkUid);
     const linkedFriends = state.players.filter(pl => pl.linkedUid && pl.linkedUid !== a.user.uid);
+    const incomingReqs = a.incomingLinkRequests || [];
+    const approvedList = a.approvedLinks || [];
     const statusPill =
       a.syncStatus === "syncing" ? `<span class="pill pill-am">Syncing…</span>` :
       a.syncStatus === "synced"  ? `<span class="pill pill-em">Synced · ${formatSyncTime(a.lastSyncedAt)}</span>` :
@@ -1034,6 +1312,27 @@ function openAccountSheet() {
         <span>${uiIcon("user", 16)} Official Account</span>
         <button class="icon-btn" onclick="accountSheetOpen=false; closeSheet()">${uiIcon("close", 15)}</button>
       </div>
+
+      ${incomingReqs.length ? `
+        <div class="card" style="border-color:var(--amber-bd);">
+          <div class="card-title">
+            <span style="color:var(--amber-text);">Pending Link Requests</span>
+            <span class="pill pill-am">${incomingReqs.length}</span>
+          </div>
+          ${incomingReqs.map(r => `
+            <div class="order-item" style="flex-direction:column; align-items:stretch; gap:8px;">
+              <div>
+                <div class="fw-bold text-sm">${esc(r.fromName || "Player")} ${r.fromHandle ? `<span class="muted">(@${esc(r.fromHandle)})</span>` : ""}</div>
+                <div class="text-xs muted">Wants to link their guest player <strong>${esc(r.localPlayerName || "Guest")}</strong> to your account so matches they score sync to your stats.</div>
+              </div>
+              <div class="grid-2">
+                <button class="btn btn-xs btn-primary" onclick="approveLinkRequest('${esc(r.fromUid || r.id)}')">Confirm Link</button>
+                <button class="btn btn-xs btn-danger" onclick="declineLinkRequest('${esc(r.fromUid || r.id)}')">Decline</button>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      ` : ""}
 
       <div class="card">
         <div class="row-between mb-1">
@@ -1074,6 +1373,25 @@ function openAccountSheet() {
           <button class="btn btn-sm btn-primary btn-block" onclick="openClaimSelfSheet()">Link Local Player as Me</button>
         `}
       </div>
+
+      ${approvedList.length ? `
+        <div class="card">
+          <div class="card-title">
+            <span>Approved Scorers</span>
+            <span class="pill pill-em">${approvedList.length}</span>
+          </div>
+          <div class="text-xs muted mb-2">These accounts can sync matches they score for you directly to your stats.</div>
+          ${approvedList.map(al => `
+            <div class="order-item">
+              <div>
+                <div class="fw-bold text-sm">${esc(al.fromName || "Player")}</div>
+                <div class="text-xs muted">${al.fromHandle ? "@" + esc(al.fromHandle) : "Official account"}</div>
+              </div>
+              <button class="btn btn-xs btn-danger" onclick="revokeApprovedLink('${esc(al.fromUid || al.id)}')">Revoke</button>
+            </div>
+          `).join("")}
+        </div>
+      ` : ""}
 
       <div class="card">
         <div class="card-title">
@@ -1198,10 +1516,11 @@ function openLinkGuestSheet(playerId) {
   if (!p) return;
   accountSheetOpen = false;
   const isSelf = isSignedInAccount() && p.linkedUid === ui.account.user.uid;
+  const signedIn = isSignedInAccount();
 
   openSheet(`
     <div class="sheet-title">
-      <span>${uiIcon("link", 16)} ${p.linkedUid ? "Linked Official Account" : "Link Guest to Account"}</span>
+      <span>${uiIcon("link", 16)} ${p.linkedUid ? "Linked Official Account" : p.pendingLinkUid ? "Pending Confirmation" : "Link Guest to Account"}</span>
       <button class="icon-btn" onclick="closeSheet()">${uiIcon("close", 15)}</button>
     </div>
     ${p.linkedUid ? `
@@ -1216,27 +1535,51 @@ function openLinkGuestSheet(playerId) {
         <div class="text-xs muted mb-2">
           ${isSelf
             ? "This player is linked to your official account. Matches and practice sessions sync automatically."
-            : `Linked to <strong>@${esc(p.linkedHandle || "")}</strong>. Completed X01 &amp; Cricket matches played on this device will automatically sync to their official account when you are signed in.`}
+            : `Confirmed link with <strong>@${esc(p.linkedHandle || "")}</strong>. Completed X01 &amp; Cricket matches played on this device automatically sync to their official account.`}
         </div>
         <div class="grid-2">
           <button class="btn btn-sm" onclick="refreshLinkedPlayerProfile('${p.id}')">Refresh Profile</button>
           <button class="btn btn-sm btn-danger" onclick="unlinkPlayerFromOfficialAccount('${p.id}')">Unlink</button>
         </div>
       </div>
+    ` : p.pendingLinkUid ? `
+      <div class="card" style="border-color:var(--amber-bd);">
+        <div class="row-between mb-1">
+          <div class="row">
+            <span class="dot" style="background:${p.color};"></span>
+            <strong>${esc(p.name)}</strong>
+          </div>
+          <span class="pill pill-am">Pending @${esc(p.pendingLinkHandle || "")}</span>
+        </div>
+        <div class="text-xs muted mb-2">
+          Waiting for <strong>@${esc(p.pendingLinkHandle || "")}</strong> to open their <strong>Account</strong> sheet and confirm this link request. Once confirmed, matches will sync to their stats automatically.
+        </div>
+        <div class="grid-2">
+          <button class="btn btn-sm btn-primary" onclick="checkPendingLinkStatus('${p.id}')">Check Status</button>
+          <button class="btn btn-sm btn-danger" onclick="cancelPendingLinkRequest('${p.id}')">Cancel Request</button>
+        </div>
+      </div>
     ` : `
       <div class="card">
         <div class="text-xs muted mb-2">
-          Link local guest <strong>${esc(p.name)}</strong> to an official account by their <strong>@handle</strong>. Future finished matches on this device will sync to their stats too.
+          Send a link request to connect local guest <strong>${esc(p.name)}</strong> with an official account by their <strong>@handle</strong>. They must confirm it in their Account before matches sync to their stats.
         </div>
-        <label class="field-label">Friend's Handle</label>
-        <input class="input mb-2" id="link-handle-input" placeholder="@handle" maxlength="21">
-        <label class="row text-xs muted mb-2" style="cursor:pointer;">
-          <input type="checkbox" id="link-pull-profile" checked style="accent-color:var(--accent);">
-          <span>Update name, color, flag &amp; fav double from their official profile</span>
-        </label>
-        <button class="btn btn-primary btn-block" onclick="linkPlayerToOfficialAccount('${p.id}', document.getElementById('link-handle-input').value, document.getElementById('link-pull-profile').checked)">
-          ${uiIcon("link", 14)} Connect Official Account
-        </button>
+        ${!signedIn ? `
+          <div class="text-xs mb-2" style="color:var(--amber-text);">
+            Sign in to your account first so your friend can see who is requesting the link.
+          </div>
+          <button class="btn btn-primary btn-block" onclick="openAccountSheet()">${uiIcon("user", 14)} Sign In First</button>
+        ` : `
+          <label class="field-label">Friend's Handle</label>
+          <input class="input mb-2" id="link-handle-input" placeholder="@handle" maxlength="21">
+          <label class="row text-xs muted mb-2" style="cursor:pointer;">
+            <input type="checkbox" id="link-pull-profile" checked style="accent-color:var(--accent);">
+            <span>Update name, color, flag &amp; fav double once confirmed</span>
+          </label>
+          <button class="btn btn-primary btn-block" onclick="linkPlayerToOfficialAccount('${p.id}', document.getElementById('link-handle-input').value, document.getElementById('link-pull-profile').checked)">
+            ${uiIcon("link", 14)} Send Link Request
+          </button>
+        `}
       </div>
     `}
   `);

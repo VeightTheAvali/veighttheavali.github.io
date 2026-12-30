@@ -14,7 +14,9 @@ function switchTab(tab) {
 function renderDefaultHeader() {
   const signedIn = typeof isSignedInAccount === "function" && isSignedInAccount();
   const handle = ui.account?.profile?.handle || "";
+  const reqCount = (ui.account?.incomingLinkRequests || []).length;
   const syncDotColor =
+    reqCount > 0 ? "var(--amber)" :
     ui.account?.syncStatus === "synced" ? "var(--accent)" :
     ui.account?.syncStatus === "syncing" ? "var(--amber)" :
     ui.account?.syncStatus === "error" ? "var(--crimson)" : "var(--text-3)";
@@ -29,9 +31,9 @@ function renderDefaultHeader() {
       <div class="row" style="gap:6px;">
         ${ui.installPrompt ? `<button class="btn btn-xs btn-primary" onclick="triggerAppInstall()">${uiIcon("download", 13)} Install</button>` : ""}
         <button class="btn btn-xs btn-ghost" onclick="openTVSheet()">${uiIcon("tv", 13)} TV</button>
-        <button class="btn btn-xs ${signedIn ? "" : "btn-ghost"}" onclick="openAccountSheet()" title="${signedIn ? "Official account & cloud sync" : "Sign in (optional)"}">
+        <button class="btn btn-xs ${signedIn ? "" : "btn-ghost"}" style="${reqCount > 0 ? "border-color:var(--amber-bd);" : ""}" onclick="openAccountSheet()" title="${signedIn ? "Official account & cloud sync" : "Sign in (optional)"}">
           ${signedIn
-            ? `<span class="dot" style="width:6px;height:6px;background:${syncDotColor};"></span>@${esc(handle || "account")}`
+            ? `<span class="dot" style="width:6px;height:6px;background:${syncDotColor};"></span>@${esc(handle || "account")}${reqCount > 0 ? ` <span class="pill pill-am" style="padding:0 5px;font-size:10px;">${reqCount}</span>` : ""}`
             : `${uiIcon("user", 13)} Account`}
         </button>
       </div>
