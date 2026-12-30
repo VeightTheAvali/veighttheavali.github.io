@@ -9,6 +9,90 @@
    ============================================================================ */
 
 const VENUE_STORAGE_KEY = "ochepro_active_venue_v1";
+const KIOSK_STORAGE_KEY = "ochepro_bar_kiosk_v1";
+
+function hashKioskPin(pin) {
+  const s = "ochepro_kiosk_v1:" + String(pin || "").trim();
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16);
+}
+
+function getKioskState() {
+  try {
+    const raw = localStorage.getItem(KIOSK_STORAGE_KEY);
+    if (!raw) return { locked: false, pinHash: "" };
+    const parsed = JSON.parse(raw);
+    return { locked: !!parsed.locked && !!parsed.pinHash, pinHash: String(parsed.pinHash || "") };
+  } catch (_) {
+    return { locked: false, pinHash: "" };
+  }
+}
+
+function isBarKioskLocked() {
+  return getKioskState().locked;
+}
+
+function openEnableKioskSheet() {
+  if (isBarKioskLocked()) { openUnlockKioskSheet(); return; }
+  openSheet(`
+    <div class="sheet-title">
+      <span>🔒 Enable Bar Kiosk Mode</span>
+      <button class="icon-btn" onclick="closeSheet()">${uiIcon("close", 15)}</button>
+    </div>
+    <form class="card" onsubmit="event.preventDefault(); confirmEnableKiosk();">
+      <div class="text-xs muted mb-2">Locks this tablet for pub/club use: hides Account, Admin, Venue Leave/Edit, player deletion, and site exit links until staff enter the PIN.</div>
+      <label class="field-label">Set Staff PIN (4–6 digits)</label>
+      <input type="password" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" class="input num mb-2" id="kiosk-pin-1" placeholder="e.g. 2580" required style="letter-spacing:0.25em; font-size:18px; text-align:center;">
+      <label class="field-label">Confirm PIN</label>
+      <input type="password" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" class="input num mb-2" id="kiosk-pin-2" placeholder="Repeat PIN" required style="letter-spacing:0.25em; font-size:18px; text-align:center;">
+      <button type="submit" class="btn btn-amber btn-block">🔒 Lock in Bar Kiosk Mode</button>
+    </form>
+  `);
+}
+
+function confirmEnableKiosk() {
+  const p1 = (document.getElementById("kiosk-pin-1")?.value || "").trim();
+  const p2 = (document.getElementById("kiosk-pin-2")?.value || "").trim();
+  if (!/^\d{4,6}$/.test(p1)) { toast("PIN must be 4–6 digits", "am"); return; }
+  if (p1 !== p2) { toast("PINs do not match", "cr"); return; }
+  try {
+    localStorage.setItem(KIOSK_STORAGE_KEY, JSON.stringify({ locked: true, pinHash: hashKioskPin(p1) }));
+  } catch (_) {}
+  closeSheet();
+  toast("Bar Kiosk Mode locked 🔒", "em");
+  render();
+}
+
+function openUnlockKioskSheet() {
+  openSheet(`
+    <div class="sheet-title">
+      <span>🔒 Bar Kiosk Locked</span>
+      <button class="icon-btn" onclick="closeSheet()">${uiIcon("close", 15)}</button>
+    </div>
+    <form class="card" onsubmit="event.preventDefault(); confirmUnlockKiosk();">
+      <div class="text-xs muted mb-2">Enter the staff PIN to unlock Account, Admin, and Venue settings.</div>
+      <input type="password" inputmode="numeric" maxlength="6" class="input num mb-2" id="kiosk-unlock-pin" placeholder="Staff PIN" required autofocus style="letter-spacing:0.25em; font-size:20px; text-align:center;">
+      <button type="submit" class="btn btn-primary btn-block">Unlock Tablet</button>
+    </form>
+  `);
+}
+
+function confirmUnlockKiosk() {
+  const pin = (document.getElementById("kiosk-unlock-pin")?.value || "").trim();
+  const ks = getKioskState();
+  if (!ks.locked || hashKioskPin(pin) !== ks.pinHash) {
+    toast("Incorrect staff PIN", "cr");
+    return;
+  }
+  try { localStorage.removeItem(KIOSK_STORAGE_KEY); } catch (_) {}
+  closeSheet();
+  toast("Bar Kiosk Mode unlocked", "em");
+  render();
+}
 
 const venueState = {
   slug: "",
@@ -327,6 +411,7 @@ function openVenueQRSheet() {
 
 function renderVenueSheet() {
   const vm = getActiveVenue();
+  const kiosk = isBarKioskLocked();
   if (!vm) {
     openSheet(`
       <div data-venue-sheet="1">
@@ -334,28 +419,40 @@ function renderVenueSheet() {
           <span>🍺 Pub / Venue Mode</span>
           <button class="icon-btn" onclick="venueState.sheetOpen=false; closeSheet();">${uiIcon("close", 15)}</button>
         </div>
-        <div class="card">
-          <div class="card-title"><span>Join a Venue Leaderboard</span></div>
-          <div class="text-xs muted mb-2">Check in to a bar or club to track a local venue-only Elo leaderboard, share a venue QR code, and brand your TV Wall.</div>
-          <form class="row" style="gap:6px;" onsubmit="event.preventDefault(); joinVenueBySlug(document.getElementById('ven-join-slug').value);">
-            <input class="input" id="ven-join-slug" placeholder="Venue code (e.g. bulls-eye-riviera)">
-            <button type="submit" class="btn btn-sm btn-primary">Join</button>
-          </form>
-        </div>
-        <div class="card">
-          <div class="card-title"><span>Host Your Own Bar / Club</span></div>
-          <div class="text-xs muted mb-2">Create a custom-branded venue leaderboard with a dedicated TV Wall and scannable QR code for players.</div>
-          ${isSignedInAccount()
-            ? `<button class="btn btn-sm btn-primary btn-block" onclick="openVenueCreateForm(false)">+ Create Venue</button>`
-            : `<button class="btn btn-sm btn-block" onclick="venueState.sheetOpen=false; openAccountSheet();">Sign In to Create Venue</button>`}
-        </div>
+        ${!kiosk ? `
+          <div class="card">
+            <div class="card-title"><span>Join a Venue Leaderboard</span></div>
+            <div class="text-xs muted mb-2">Check in to a bar or club to track a local venue-only Elo leaderboard, share a venue QR code, and brand your TV Wall.</div>
+            <form class="row" style="gap:6px;" onsubmit="event.preventDefault(); joinVenueBySlug(document.getElementById('ven-join-slug').value);">
+              <input class="input" id="ven-join-slug" placeholder="Venue code (e.g. bulls-eye-riviera)">
+              <button type="submit" class="btn btn-sm btn-primary">Join</button>
+            </form>
+          </div>
+          <div class="card">
+            <div class="card-title"><span>Host Your Own Bar / Club</span></div>
+            <div class="text-xs muted mb-2">Create a custom-branded venue leaderboard with a dedicated TV Wall and scannable QR code for players.</div>
+            ${isSignedInAccount()
+              ? `<button class="btn btn-sm btn-primary btn-block" onclick="openVenueCreateForm(false)">+ Create Venue</button>`
+              : `<button class="btn btn-sm btn-block" onclick="venueState.sheetOpen=false; openAccountSheet();">Sign In to Create Venue</button>`}
+          </div>
+          <div class="card">
+            <div class="card-title"><span>Shared Tablet Kiosk</span><span class="pill pill-am">PIN Lock</span></div>
+            <div class="text-xs muted mb-2">Lock this tablet for bar patrons so settings, accounts, and player deletion stay protected.</div>
+            <button class="btn btn-sm btn-amber btn-block" onclick="venueState.sheetOpen=false; openEnableKioskSheet();">🔒 Enable Bar Kiosk Mode</button>
+          </div>
+        ` : `
+          <div class="card text-xs muted" style="text-align:center;">
+            Tablet is locked in Bar Kiosk Mode.
+            <button class="btn btn-sm btn-primary btn-block mt-2" onclick="venueState.sheetOpen=false; openUnlockKioskSheet();">🔒 Staff Unlock</button>
+          </div>
+        `}
       </div>
     `);
     return;
   }
 
   const accent = vm.accent || "#e0b94d";
-  const isOwner = isSignedInAccount() && (vm.ownerUid === ui.account.user.uid || (typeof isAdminAccount === "function" && isAdminAccount()));
+  const isOwner = !kiosk && isSignedInAccount() && (vm.ownerUid === ui.account.user.uid || (typeof isAdminAccount === "function" && isAdminAccount()));
   const leaderboard = Object.values(venueState.players || {})
     .filter(p => p && p.name)
     .sort((a, b) => (b.rating || 1000) - (a.rating || 1000) || (b.wins || 0) - (a.wins || 0));
@@ -423,7 +520,14 @@ function renderVenueSheet() {
         </div>
       ` : ""}
 
-      <button class="btn btn-xs btn-danger btn-block" onclick="leaveActiveVenue()">Leave Venue Mode</button>
+      ${!kiosk ? `
+        <div class="grid-2 mt-1">
+          <button class="btn btn-xs btn-amber" onclick="venueState.sheetOpen=false; openEnableKioskSheet();">🔒 Lock Bar Kiosk</button>
+          <button class="btn btn-xs btn-danger" onclick="leaveActiveVenue()">Leave Venue Mode</button>
+        </div>
+      ` : `
+        <button class="btn btn-xs btn-ghost btn-block mt-1" onclick="venueState.sheetOpen=false; openUnlockKioskSheet();">🔒 Staff Unlock Kiosk</button>
+      `}
     </div>
   `);
 }

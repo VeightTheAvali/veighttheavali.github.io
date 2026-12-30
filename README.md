@@ -16,7 +16,7 @@ Personal website and web-app collection at **[www.veight.dev](https://www.veight
 - **Pack Editor & Stats:** Create, rename, and edit custom packs, import/export JSON/CSV/TSV, and view mastery statistics.
 
 ### Dart Scorer (`/dartscorer/`)
-- Offline-ready PWA darts scorer (`v2.6.1`).
+- Offline-ready PWA darts scorer (`v2.7.0`).
 - **Game Modes:** X01 (301/501/701/1001/Custom, Straight/Double/Master In & Out, Sets/Legs, Two Clear Legs, Sudden Death, Singles & Teams/Doubles), Cricket (Standard & Cut-Throat), Bull-Up, **Adaptive DartBot**, and **Ghost Mode** (play against past match recordings).
 - **Remote Live Online 1v1 Matches:** Host or join live room-code matches over Firebase with turn locking, real-time score updates, QR invites, and Global Elo rating.
 - **Input Modes & QOL:** Score Keypad, Dart-by-Dart, and interactive Canvas Dartboard with magnifier loupe, haptics, quick-swap starter, quick rematch, undo winning visit, and desktop keyboard shortcuts (`?` cheatsheet).
@@ -26,7 +26,7 @@ Personal website and web-app collection at **[www.veight.dev](https://www.veight
 - **Practice Drills:** Around the Clock, Bob's 27, 121 Checkout, JDC Challenge, and Target 99 with progress charts and dartboard heatmaps.
 - **Leagues, Tournaments & Pub Night:** Round-Robin, Single Elimination, and Double Elimination brackets with seeding, plus **King of the Oche** (winner-stays-on pub queue with win streaks).
 - **TV Broadcast, Multi-Board TV Wall & OBS HUD (`/dartscorer/tv.html`):** Live wireless Phone → TV sync via room codes with Clean, Stats, OBS Scorebug HUD, and a **Multi-Board TV Wall** displaying up to 4 live dartboards side-by-side.
-- **Pub / Venue Mode & Venue Leaderboards:** Create or check in to a venue (`?venue=slug`) with custom bar branding, scannable QR codes, a dedicated venue-only Elo leaderboard, live match feed, and branded TV Wall.
+- **Pub / Venue Mode, Bar Kiosk & Venue Leaderboards:** Create or check in to a venue (`?venue=slug`) with custom bar branding, PIN-locked shared tablet **Bar Kiosk Mode**, scannable QR codes, a dedicated venue-only Elo leaderboard, live match feed, and branded TV Wall.
 - **Accounts, Public Profiles, Cloud Sync & Global Elo:**
   - Optional guest mode (works offline in `localStorage`); sign in with **Email/Password** or **Google** to sync matches, practice history, tournaments, and profiles across devices.
   - **Customizable Public Profiles (`?profile=@handle`):** Custom photo/emoji avatars shown across leaderboards, roster, and live scoreboards, plus banners, bio, darts gear, badges, H2H, and clickable match history.

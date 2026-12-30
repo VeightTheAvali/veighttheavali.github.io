@@ -13,6 +13,8 @@ function switchTab(tab) {
 
 function renderDefaultHeader() {
   const signedIn = typeof isSignedInAccount === "function" && isSignedInAccount();
+  const kiosk = typeof isBarKioskLocked === "function" && isBarKioskLocked();
+  const venue = typeof getActiveVenue === "function" ? getActiveVenue() : null;
   const handle = ui.account?.profile?.handle || "";
   const reqCount = (ui.account?.incomingLinkRequests || []).length;
   const syncDotColor =
@@ -24,20 +26,22 @@ function renderDefaultHeader() {
   document.getElementById("shell-header").innerHTML = `
     <div class="hdr-row">
       <div class="brand-group">
-        <a class="home-link" href="../index.html" aria-label="Back to Veight main page">Veight<span>.</span></a>
-        <span class="brand-sep" aria-hidden="true">/</span>
-        <span class="brand-sub">Darts</span>
+        ${kiosk
+          ? `<span class="home-link" style="cursor:default;">${venue ? esc(venue.name.slice(0, 18)) : `Veight<span>.</span>`}</span><span class="brand-sep" aria-hidden="true">/</span><span class="brand-sub">Bar Mode</span>`
+          : `<a class="home-link" href="../index.html" aria-label="Back to Veight main page">Veight<span>.</span></a><span class="brand-sep" aria-hidden="true">/</span><span class="brand-sub">Darts</span>`}
       </div>
       <div class="row" style="gap:6px;">
-        ${ui.installPrompt ? `<button class="btn btn-xs btn-primary" onclick="triggerAppInstall()">${uiIcon("download", 13)} Install</button>` : ""}
+        ${!kiosk && ui.installPrompt ? `<button class="btn btn-xs btn-primary" onclick="triggerAppInstall()">${uiIcon("download", 13)} Install</button>` : ""}
         <button class="btn btn-xs btn-ghost" onclick="openKeyboardShortcutsSheet()" title="Keyboard Shortcuts (?)" style="padding:5px 7px;">${uiIcon("keyboard", 13)}</button>
-        <button class="btn btn-xs btn-ghost" onclick="openVenueSheet()" title="Pub / Venue Mode">${typeof getActiveVenue === "function" && getActiveVenue() ? `<span class="dot" style="width:6px;height:6px;background:var(--amber);"></span> ${esc(getActiveVenue().name.slice(0, 12))}` : "Venue"}</button>
+        <button class="btn btn-xs btn-ghost" onclick="openVenueSheet()" title="Pub / Venue Mode">${venue ? `<span class="dot" style="width:6px;height:6px;background:var(--amber);"></span> ${esc(venue.name.slice(0, 12))}` : "Venue"}</button>
         <button class="btn btn-xs btn-ghost" onclick="openTVSheet()">${uiIcon("tv", 13)} TV</button>
-        <button class="btn btn-xs ${signedIn ? "" : "btn-ghost"}" style="${reqCount > 0 ? "border-color:var(--amber-bd);" : ""}" onclick="openAccountSheet()" title="${signedIn ? "Official account & cloud sync" : "Sign in (optional)"}">
-          ${signedIn
-            ? `${typeof renderAvatarDot === "function" ? renderAvatarDot(ui.account.profile, 18) : `<span class="dot" style="width:6px;height:6px;background:${syncDotColor};"></span>`}@${esc(handle || "account")}${reqCount > 0 ? ` <span class="pill pill-am" style="padding:0 5px;font-size:10px;">${reqCount}</span>` : ""}`
-            : `${uiIcon("user", 13)} Account`}
-        </button>
+        ${kiosk
+          ? `<button class="btn btn-xs btn-amber" onclick="openUnlockKioskSheet()" title="Unlock Bar Kiosk Mode">🔒 Kiosk</button>`
+          : `<button class="btn btn-xs ${signedIn ? "" : "btn-ghost"}" style="${reqCount > 0 ? "border-color:var(--amber-bd);" : ""}" onclick="openAccountSheet()" title="${signedIn ? "Official account & cloud sync" : "Sign in (optional)"}">
+              ${signedIn
+                ? `${typeof renderAvatarDot === "function" ? renderAvatarDot(ui.account.profile, 18) : `<span class="dot" style="width:6px;height:6px;background:${syncDotColor};"></span>`}@${esc(handle || "account")}${reqCount > 0 ? ` <span class="pill pill-am" style="padding:0 5px;font-size:10px;">${reqCount}</span>` : ""}`
+                : `${uiIcon("user", 13)} Account`}
+            </button>`}
       </div>
     </div>
   `;

@@ -114,9 +114,11 @@ function renderPlayersTab() {
                 </div>
               </div>
               <div class="row" style="gap:5px; flex-shrink:0;">
-                <button class="btn btn-xs btn-ghost" onclick="openLinkGuestSheet('${p.id}')" title="${p.linkedUid ? "Manage linked official account" : "Link guest to an official account"}">${uiIcon("link", 12)}</button>
-                <button class="btn btn-xs btn-ghost" onclick="openPlayerEditor('${p.id}')">Edit</button>
-                <button class="btn btn-xs btn-danger" onclick="deletePlayer('${p.id}')">Del</button>
+                ${!(typeof isBarKioskLocked === "function" && isBarKioskLocked()) ? `
+                  <button class="btn btn-xs btn-ghost" onclick="openLinkGuestSheet('${p.id}')" title="${p.linkedUid ? "Manage linked official account" : "Link guest to an official account"}">${uiIcon("link", 12)}</button>
+                  <button class="btn btn-xs btn-ghost" onclick="openPlayerEditor('${p.id}')">Edit</button>
+                  <button class="btn btn-xs btn-danger" onclick="deletePlayer('${p.id}')">Del</button>
+                ` : ""}
               </div>
             </div>
             <div class="row-between num" style="padding-top:6px; border-top:1px solid var(--border);">
@@ -140,7 +142,7 @@ function renderPlayersTab() {
         `;
       }).join("")}
     </div>
-    ${!signedIn ? `
+    ${!signedIn && !(typeof isBarKioskLocked === "function" && isBarKioskLocked()) ? `
       <div class="card mt-2">
         <div class="card-title"><span>Local Backup</span><span class="pill">Guest Mode</span></div>
         <div class="text-xs muted mb-2">Sign in to sync automatically across devices, or back up your guest data manually.</div>

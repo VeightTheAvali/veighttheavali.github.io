@@ -88,8 +88,165 @@ function drawLineChartCanvas(canvasId, series, opts = {}) {
   }
 }
 
-function generateMatchCardCanvas(m) {
-  const W = 1080, H = 1280;
+function loadCardAvatarImage(dataUrl) {
+  return new Promise((resolve) => {
+    const safe = typeof safeAvatarDataUrl === "function" ? safeAvatarDataUrl(dataUrl) : "";
+    if (!safe) return resolve(null);
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = safe;
+  });
+}
+
+function drawCardAvatarCircle(ctx, cx, cy, r, info, img, av) {
+  const col = typeof safeHexColor === "function" ? safeHexColor(info?.color, "#71e3ed") : (info?.color || "#71e3ed");
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = "#111620";
+  ctx.fill();
+  ctx.clip();
+  if (img) {
+    ctx.drawImage(img, cx - r, cy - r, r * 2, r * 2);
+  } else if (av && av.emoji) {
+    ctx.fillStyle = "#e8edf5";
+    ctx.font = `700 ${Math.round(r * 1.05)}px sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(av.emoji, cx, cy + 2);
+  } else {
+    const mono = String(info?.name || "P").trim().slice(0, 2).toUpperCase();
+    ctx.fillStyle = col;
+    ctx.font = `800 ${Math.round(r * 0.78)}px Manrope, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(mono, cx, cy + 2);
+  }
+  ctx.restore();
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawMiniLegWormOnCard(ctx, m, x, y, w, h) {
+  if (typeof extractMatchLegs !== "function") return;
+  const legs = extractMatchLegs(m);
+  if (!legs.length) return;
+  const leg = legs[legs.length - 1];
+  const startScore = m.config?.startScore || 501;
+
+  const series = m.players.slice(0, 2).map(pl => {
+    const info = getPlayer(pl.id);
+    const pVisits = leg.visits.filter(v => v.playerId === pl.id);
+    const pts = [{ visit: 0, score: startScore, pts: 0, isBust: false, isCheckout: false }];
+    pVisits.forEach((v, i) => {
+      pts.push({
+        visit: i + 1,
+        score: typeof v.scoreAfter === "number" ? v.scoreAfter : Math.max(0, pts[pts.length - 1].score - (v.isBust ? 0 : (v.points || 0))),
+        pts: v.points || 0,
+        isBust: !!v.isBust,
+        isCheckout: !!v.isCheckout
+      });
+    });
+    return { color: info.color || "#71e3ed", points: pts };
+  });
+
+  // Panel background
+  ctx.save();
+  ctx.fillStyle = "#101520";
+  ctx.strokeStyle = "#252b37";
+  ctx.lineWidth = 2;
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeRect(x, y, w, h);
+
+  // Title strip
+  const legW = leg.winnerId ? getPlayer(leg.winnerId) : null;
+  ctx.fillStyle = "#929baa";
+  ctx.font = "600 16px 'DM Mono', monospace";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillText(`DECIDING LEG WORM · LEG ${legs.length}${leg.isBreak ? " · BREAK" : ""}`, x + 22, y + 32);
+  if (legW) {
+    ctx.fillStyle = legW.color || "#71e3ed";
+    ctx.textAlign = "right";
+    ctx.fillText(`${legW.name.toUpperCase()}${leg.checkoutScore ? " · CO " + leg.checkoutScore : ""}`, x + w - 22, y + 32);
+  }
+
+  const padL = 62, padR = 26, padT = 52, padB = 26;
+  const cw = w - padL - padR;
+  const ch = h - padT - padB;
+  const maxX = Math.max(1, ...series.map(s => s.points.length - 1));
+  const xOf = (v) => x + padL + (v / maxX) * cw;
+  const yOf = (sc) => y + padT + (1 - Math.max(0, Math.min(startScore, sc)) / startScore) * ch;
+
+  // Grid + 170 finish zone
+  ctx.font = "500 14px 'DM Mono', monospace";
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  [startScore, 170, 0].forEach(val => {
+    if (val > startScore) return;
+    const yy = yOf(val);
+    ctx.save();
+    if (val === 170) {
+      ctx.setLineDash([6, 6]);
+      ctx.strokeStyle = "rgba(224,185,77,0.45)";
+      ctx.fillStyle = "#e0b94d";
+    } else {
+      ctx.strokeStyle = "rgba(255,255,255,0.08)";
+      ctx.fillStyle = "#687181";
+    }
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x + padL, yy);
+    ctx.lineTo(x + w - padR, yy);
+    ctx.stroke();
+    ctx.fillText(String(val), x + padL - 10, yy);
+    ctx.restore();
+  });
+
+  // Lines & markers
+  series.forEach(s => {
+    if (s.points.length < 2) return;
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = 4;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    s.points.forEach((pt, idx) => {
+      const px = xOf(pt.visit), py = yOf(pt.score);
+      if (idx === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+
+    s.points.forEach((pt, idx) => {
+      if (idx === 0) return;
+      const px = xOf(pt.visit), py = yOf(pt.score);
+      if (pt.isCheckout) {
+        ctx.fillStyle = "#48d597";
+        ctx.beginPath();
+        ctx.moveTo(px, py - 8); ctx.lineTo(px + 8, py); ctx.lineTo(px, py + 8); ctx.lineTo(px - 8, py);
+        ctx.closePath(); ctx.fill();
+      } else if (pt.pts === 180) {
+        ctx.fillStyle = "#e0b94d";
+        ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2); ctx.fill();
+      } else if (pt.pts >= 100) {
+        ctx.fillStyle = "#0b0e14"; ctx.strokeStyle = s.color; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+    });
+  });
+  ctx.restore();
+}
+
+async function generateMatchCardCanvas(m) {
+  const hasWorm = m.players.length === 2 && typeof extractMatchLegs === "function" && extractMatchLegs(m).length > 0;
+  const W = 1080, H = hasWorm ? 1480 : 1280;
   const cv = document.createElement("canvas");
   cv.width = W; cv.height = H;
   const ctx = cv.getContext("2d");
@@ -98,8 +255,9 @@ function generateMatchCardCanvas(m) {
   ctx.fillStyle = "#0b0e14";
   ctx.fillRect(0, 0, W, H);
 
-  // Top cyan accent rule
-  ctx.fillStyle = "#71e3ed";
+  // Top cyan accent rule (or venue accent)
+  const activeVenue = typeof getActiveVenue === "function" ? getActiveVenue() : null;
+  ctx.fillStyle = activeVenue?.accent ? safeHexColor(activeVenue.accent, "#71e3ed") : "#71e3ed";
   ctx.fillRect(0, 0, W, 10);
 
   // Outer hairline frame
@@ -111,7 +269,7 @@ function generateMatchCardCanvas(m) {
   ctx.fillStyle = "#e8edf5";
   ctx.font = "800 34px Manrope, sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText("Veight.", 72, 104);
+  ctx.fillText(activeVenue?.name ? activeVenue.name.slice(0, 24) : "Veight.", 72, 104);
 
   const dateStr = new Date(m.completedAt || m.createdAt).toLocaleDateString();
   const outLbl = m.config.outMode === "straight" ? "STRAIGHT OUT" : m.config.outMode === "master" ? "MASTER OUT" : "DOUBLE OUT";
@@ -127,12 +285,13 @@ function generateMatchCardCanvas(m) {
   const stats = computeMatchStats(m);
   const wInfo = getPlayer(m.winnerId);
   const hasSets = m.config.setsTarget > 1;
+  const eloDelta = typeof getMatchEloDelta === "function" ? getMatchEloDelta(m.id) : null;
 
   // Result tag
   ctx.textAlign = "center";
   ctx.fillStyle = "#9c85ff";
   ctx.font = "500 20px 'DM Mono', monospace";
-  ctx.fillText("FINAL RESULT", W / 2, 182);
+  ctx.fillText(m.globalEloDelta ? "OFFICIAL GLOBAL RATED MATCH" : "FINAL RESULT", W / 2, 178);
 
   const pA = m.players[0], pB = m.players[1] || null;
   const iA = getPlayer(pA.id), iB = pB ? getPlayer(pB.id) : null;
@@ -141,23 +300,51 @@ function generateMatchCardCanvas(m) {
     const scoreA = hasSets ? pA.setsWon : pA.legsWon;
     const scoreB = hasSets ? pB.setsWon : pB.legsWon;
 
+    // Load custom avatars
+    const avA = typeof getResolvedAvatar === "function" ? getResolvedAvatar(iA) : { dataUrl: "", emoji: "" };
+    const avB = typeof getResolvedAvatar === "function" ? getResolvedAvatar(iB) : { dataUrl: "", emoji: "" };
+    const [imgA, imgB] = await Promise.all([loadCardAvatarImage(avA.dataUrl), loadCardAvatarImage(avB.dataUrl)]);
+
+    drawCardAvatarCircle(ctx, 114, 256, 42, iA, imgA, avA);
+    drawCardAvatarCircle(ctx, W - 114, 256, 42, iB, imgB, avB);
+
     ctx.fillStyle = iA.color;
-    ctx.font = "800 42px Manrope, sans-serif";
+    ctx.font = "800 36px Manrope, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText(((iA.flag ? iA.flag + " " : "") + iA.name.slice(0, 14)).toUpperCase(), 72, 270);
+    ctx.fillText(((iA.flag ? iA.flag + " " : "") + iA.name.slice(0, 12)).toUpperCase(), 172, 254);
 
     ctx.fillStyle = iB.color;
     ctx.textAlign = "right";
-    ctx.fillText((iB.name.slice(0, 14) + (iB.flag ? " " + iB.flag : "")).toUpperCase(), W - 72, 270);
+    ctx.fillText((iB.name.slice(0, 12) + (iB.flag ? " " + iB.flag : "")).toUpperCase(), W - 172, 254);
+
+    // Elo sub-line under each name
+    const drawEloSub = (pid, align, xPos) => {
+      const ed = eloDelta?.[pid];
+      if (!ed) return;
+      const cur = typeof getPlayerElo === "function" ? getPlayerElo(pid) : null;
+      const hideUnranked = cur?.provisional && !(typeof canSeeUnrankedElo === "function" && canSeeUnrankedElo());
+      ctx.font = "600 18px 'DM Mono', monospace";
+      ctx.textAlign = align;
+      if (hideUnranked) {
+        ctx.fillStyle = "#929baa";
+        ctx.fillText("UNRANKED PLACEMENT", xPos, 286);
+      } else {
+        const sign = ed.delta > 0 ? "+" : "";
+        ctx.fillStyle = ed.delta >= 0 ? "#48d597" : "#f46873";
+        ctx.fillText(`ELO ${ed.after} (${sign}${ed.delta})`, xPos, 286);
+      }
+    };
+    drawEloSub(pA.id, "left", 172);
+    drawEloSub(pB.id, "right", W - 172);
 
     ctx.fillStyle = "#e8edf5";
-    ctx.font = "800 132px Manrope, sans-serif";
+    ctx.font = "800 124px Manrope, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(`${scoreA} – ${scoreB}`, W / 2, 412);
 
     ctx.fillStyle = "#929baa";
     ctx.font = "500 18px 'DM Mono', monospace";
-    ctx.fillText(hasSets ? "SETS" : "LEGS", W / 2, 452);
+    ctx.fillText(hasSets ? "SETS" : "LEGS", W / 2, 448);
 
     const sA = stats[pA.id], sB = stats[pB.id];
     const rows = [
@@ -165,18 +352,17 @@ function generateMatchCardCanvas(m) {
       ["FIRST 9", sA.first9Avg.toFixed(1), sB.first9Avg.toFixed(1), sA.first9Avg, sB.first9Avg],
       ["CHECKOUT %", `${sA.coPct.toFixed(0)}% (${sA.coHits}/${sA.coAtt})`, `${sB.coPct.toFixed(0)}% (${sB.coHits}/${sB.coAtt})`, sA.coPct, sB.coPct],
       ["HIGH FINISH", String(sA.highCo || "-"), String(sB.highCo || "-"), sA.highCo, sB.highCo],
-      ["HIGH VISIT", String(sA.highVisit), String(sB.highVisit), sA.highVisit, sB.highVisit],
       ["180 / 140+ / 100+", `${sA.c180} / ${sA.c140} / ${sA.c100}`, `${sB.c180} / ${sB.c140} / ${sB.c100}`, sA.c100, sB.c100],
       ["BEST LEG", sA.bestLegDarts ? sA.bestLegDarts + "d" : "-", sB.bestLegDarts ? sB.bestLegDarts + "d" : "-", sA.bestLegDarts ? 1000 / sA.bestLegDarts : 0, sB.bestLegDarts ? 1000 / sB.bestLegDarts : 0],
       ["HOLDS / BREAKS", `${sA.holds}H / ${sA.breaks}B`, `${sB.holds}H / ${sB.breaks}B`, sA.holds + sA.breaks, sB.holds + sB.breaks]
     ];
 
-    let y = 528;
+    let y = 516;
     rows.forEach(([lbl, d1, d2, v1, v2]) => {
       ctx.fillStyle = "#252b37";
-      ctx.fillRect(72, y + 36, W - 144, 1);
+      ctx.fillRect(72, y + 34, W - 144, 1);
 
-      ctx.font = "800 32px Manrope, sans-serif";
+      ctx.font = "800 30px Manrope, sans-serif";
       ctx.fillStyle = iA.color;
       ctx.textAlign = "left";
       ctx.fillText(d1, 88, y + 6);
@@ -191,16 +377,20 @@ function generateMatchCardCanvas(m) {
       const mx = Math.max(0.01, v1, v2);
       const bw = (W - 220) / 2;
       ctx.fillStyle = "#161c28";
-      ctx.fillRect(88, y + 20, bw - 8, 5);
-      ctx.fillRect(W / 2 + 8, y + 20, bw - 8, 5);
+      ctx.fillRect(88, y + 19, bw - 8, 5);
+      ctx.fillRect(W / 2 + 8, y + 19, bw - 8, 5);
       ctx.fillStyle = iA.color;
       const w1 = (v1 / mx) * (bw - 8);
-      ctx.fillRect(88 + (bw - 8 - w1), y + 20, w1, 5);
+      ctx.fillRect(88 + (bw - 8 - w1), y + 19, w1, 5);
       ctx.fillStyle = iB.color;
-      ctx.fillRect(W / 2 + 8, y + 20, (v2 / mx) * (bw - 8), 5);
+      ctx.fillRect(W / 2 + 8, y + 19, (v2 / mx) * (bw - 8), 5);
 
-      y += 84;
+      y += 78;
     });
+
+    if (hasWorm) {
+      drawMiniLegWormOnCard(ctx, m, 72, y + 12, W - 144, 270);
+    }
   } else {
     ctx.fillStyle = wInfo.color;
     ctx.font = "800 62px Manrope, sans-serif";
@@ -226,15 +416,15 @@ function generateMatchCardCanvas(m) {
   ctx.fillStyle = "#687181";
   ctx.font = "500 18px 'DM Mono', monospace";
   ctx.textAlign = "center";
-  ctx.fillText("VEIGHT · DARTS", W / 2, H - 64);
+  ctx.fillText(activeVenue?.name ? `${activeVenue.name.toUpperCase()} · POWERED BY VEIGHT DARTS` : "VEIGHT · DARTS", W / 2, H - 64);
 
   return cv;
 }
 
-function openMatchCardSheet(matchId) {
+async function openMatchCardSheet(matchId) {
   const m = state.completedMatches.find(x => x.id === matchId);
   if (!m) { toast("Match not found", "am"); return; }
-  const cv = generateMatchCardCanvas(m);
+  const cv = await generateMatchCardCanvas(m);
   const dataUrl = cv.toDataURL("image/png");
   window.__lastCardUrl = dataUrl;
   window.__lastCardName = `ochepro-match-${new Date(m.completedAt || m.createdAt).toISOString().slice(0, 10)}.png`;
