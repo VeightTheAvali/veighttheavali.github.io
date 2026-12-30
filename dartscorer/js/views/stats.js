@@ -863,6 +863,11 @@ function renderStatsTab() {
 
   if (f.subTab === "heatmap") {
     const heatSize = window.innerWidth >= 680 ? 360 : 280;
+    const segTotal = Object.values(segCounts).reduce((s, n) => s + n, 0);
+    const segUnique = Object.keys(segCounts).length;
+    const heatCaption = f.heatMode === "segment"
+      ? `${segTotal} dart throw${segTotal === 1 ? "" : "s"} logged across ${segUnique} segment${segUnique === 1 ? "" : "s"}.`
+      : `${heatPoints.length} board (x,y) throw${heatPoints.length === 1 ? "" : "s"} logged.${!heatPoints.length && segTotal > 0 ? ` (${segTotal} Dart-by-Dart throws available in Segments mode)` : ""}`;
     body.innerHTML = `
       ${subTabsHTML}
       ${filterHTML}
@@ -877,7 +882,7 @@ function renderStatsTab() {
         <div style="display:flex;justify-content:center;padding:4px 0;">
           <canvas id="stats-heat-cv" style="width:${heatSize}px;height:${heatSize}px;"></canvas>
         </div>
-        <div class="text-xs muted" style="text-align:center;">${heatPoints.length} board throws logged.</div>
+        <div class="text-xs muted" style="text-align:center;">${heatCaption}</div>
       </div>
     `;
     requestAnimationFrame(() => {
