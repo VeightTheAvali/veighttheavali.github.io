@@ -82,18 +82,26 @@ function calculateMatchEloStep(beforeA, matchesA, beforeB, matchesB, m, statsObj
   const expA = 1 / (1 + Math.pow(10, (beforeB - beforeA) / 400));
   const expB = 1 - expA;
 
+  const cfg = (typeof ui !== "undefined" && ui.account && ui.account.eloConfig) || {};
+  const provTarget = Number(cfg.provisionalMatches) || ELO_PROVISIONAL_MATCHES;
+  const maxLen = Number(cfg.maxLenMult) || 2.00;
+  const eventMult = clampNum(Number(cfg.eventMultiplier) || 1.0, 0.5, 3.0);
+
   const baseK = (n) => (n < 15 ? 30 : 22);
   const typeMult = m.matchType === "tournament" ? 1.2 : m.matchType === "league" ? 1.1 : 1.0;
-  const lenMult = clampNum(0.60 + Math.log2(totalLegs) * 0.25, 0.60, 2.00);
+  const lenMult = clampNum(0.60 + Math.log2(totalLegs) * 0.25, 0.60, maxLen);
   const startScore = Number(m.config?.startScore) || 501;
   const scoreMult = clampNum(Math.pow(startScore / 501, 0.35), 0.70, 1.40);
   const outMode = m.config?.outMode || "double";
   const inMode = m.config?.inMode || "straight";
-  const outMult = outMode === "straight" ? 0.75 : outMode === "master" ? 0.95 : 1.00;
-  const inMult = inMode === "double" ? 1.08 : inMode === "master" ? 1.03 : 1.00;
-  const matchScale = clampNum(lenMult * scoreMult * outMult * inMult, 0.45, 2.30);
+  const straightOutM = Number(cfg.straightOutMult) || 0.75;
+  const masterOutM = Number(cfg.masterOutMult) || 0.95;
+  const doubleInM = Number(cfg.doubleInMult) || 1.08;
+  const outMult = outMode === "straight" ? straightOutM : outMode === "master" ? masterOutM : 1.00;
+  const inMult = inMode === "double" ? doubleInM : inMode === "master" ? 1.03 : 1.00;
+  const matchScale = clampNum(lenMult * scoreMult * outMult * inMult * eventMult, 0.45, 3.00);
 
-  // During the 5 placement games, allow large calibration jumps based on absolute
+  // During the placement games, allow large calibration jumps based on absolute
   // darts performance (3DA + checkout % + match dominance + opponent strength),
   // discounted for Straight/Master Out so easier finishing can't cheese GM
   const outAvgAdj = outMode === "straight" ? 0.85 : outMode === "master" ? 0.94 : 1.00;
@@ -102,14 +110,14 @@ function calculateMatchEloStep(beforeA, matchesA, beforeB, matchesB, m, statsObj
     const coBonus = (sSelf.coAtt || 0) > 0 ? clampNum(((sSelf.coPct || 0) * outAvgAdj - 25) * 4.5, -120, 220) : 0;
     const resultAdj = (won ? 110 : -110) + (legShare - 0.5) * 140 + clampNum((oppBefore - ELO_START) * 0.25, -150, 250);
     const targetRating = clampNum(avgTarget + coBonus + resultAdj, ELO_MIN, ELO_MAX);
-    const weight = clampNum(0.38 * matchScale * typeMult, 0.22, 0.62);
+    const weight = clampNum(0.38 * matchScale * typeMult, 0.22, 0.65);
     return Math.round((targetRating - before) * weight);
   };
 
-  let deltaA = matchesA < ELO_PROVISIONAL_MATCHES
+  let deltaA = matchesA < provTarget
     ? calcPlacementDelta(beforeA, beforeB, sA, aWon, legShareA)
     : Math.round(baseK(matchesA) * typeMult * matchScale * (effA - expA));
-  let deltaB = matchesB < ELO_PROVISIONAL_MATCHES
+  let deltaB = matchesB < provTarget
     ? calcPlacementDelta(beforeB, beforeA, sB, !aWon, 1 - legShareA)
     : Math.round(baseK(matchesB) * typeMult * matchScale * (effB - expB));
 

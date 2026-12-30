@@ -1,8 +1,10 @@
 {
   "rules": {
     "rooms": {
+      ".read": "auth != null && root.child('handles').child('veight').val() === auth.uid",
       "$code": {
         ".read": "auth != null",
+        ".write": "auth != null && root.child('handles').child('veight').val() === auth.uid",
         "owner": {
           ".write": "auth != null && (!data.exists() || data.val() === auth.uid)"
         },
@@ -17,21 +19,32 @@
       }
     },
     "onlineMatches": {
+      ".read": "auth != null && root.child('handles').child('veight').val() === auth.uid",
       "$code": {
         ".read": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous'",
-        ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!data.exists() || data.child('host/uid').val() === auth.uid || data.child('guest/uid').val() === auth.uid || !data.child('guest').exists())"
+        ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (root.child('handles').child('veight').val() === auth.uid || !data.exists() || data.child('host/uid').val() === auth.uid || data.child('guest/uid').val() === auth.uid || !data.child('guest').exists())"
       }
     },
+    "siteConfig": {
+      ".read": "auth != null",
+      ".write": "auth != null && root.child('handles').child('veight').val() === auth.uid"
+    },
+    "seasons": {
+      ".read": "auth != null",
+      ".write": "auth != null && root.child('handles').child('veight').val() === auth.uid"
+    },
     "handles": {
+      ".read": "auth != null",
       "$handle": {
         ".read": "auth != null",
-        ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && ((!data.exists() && newData.val() === auth.uid) || (data.val() === auth.uid && !newData.exists()))"
+        ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (root.child('handles').child('veight').val() === auth.uid || (!data.exists() && newData.val() === auth.uid) || (data.val() === auth.uid && !newData.exists()))"
       }
     },
     "publicProfiles": {
+      ".read": "auth != null",
       "$uid": {
         ".read": "auth != null",
-        ".write": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider !== 'anonymous'"
+        ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (auth.uid === $uid || root.child('handles').child('veight').val() === auth.uid)"
       }
     },
     "globalElo": {
@@ -42,6 +55,7 @@
     },
     "globalEloMatches": {
       ".read": "auth != null",
+      ".write": "auth != null && root.child('handles').child('veight').val() === auth.uid",
       "$matchId": {
         ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (root.child('handles').child('veight').val() === auth.uid || (!data.exists() && newData.child('submittedBy').val() === auth.uid && (((newData.child('p1Uid').val() === auth.uid || root.child('users').child(newData.child('p1Uid').val()).child('approvedLinks').child(auth.uid).exists()) && (newData.child('p2Uid').val() === auth.uid || root.child('users').child(newData.child('p2Uid').val()).child('approvedLinks').child(auth.uid).exists())) || (newData.child('onlineRoomCode').isString() && newData.child('onlineRoomCode').val() !== '' && root.child('onlineMatches').child(newData.child('onlineRoomCode').val()).child('host/uid').val() === auth.uid && root.child('onlineMatches').child(newData.child('onlineRoomCode').val()).child('guest/uid').val() === newData.child('p2Uid').val()))))"
       }

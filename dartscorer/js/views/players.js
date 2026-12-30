@@ -18,12 +18,17 @@ function renderPlayersTab() {
   if (subTab === "global") {
     const globalLb = typeof getGlobalEloLeaderboard === "function" ? getGlobalEloLeaderboard() : [];
     const myUid = signedIn ? ui.account.user.uid : "";
+    const eloCfg = ui.account?.eloConfig || {};
+    const evtMult = Number(eloCfg.eventMultiplier) || 1;
 
     body.innerHTML = `
       ${subTabsHTML}
       <div class="row-between mb-2">
         <div class="fw-black" style="font-size:17px;">Global Elo Leaderboard</div>
-        <span class="pill pill-em num">${globalLb.length} official</span>
+        <div class="row" style="gap:5px;">
+          ${evtMult !== 1 ? `<span class="pill pill-am">⚡ ${evtMult}×${eloCfg.eventLabel ? " " + esc(eloCfg.eventLabel) : " Event"}</span>` : ""}
+          <span class="pill pill-em num">${globalLb.length} official</span>
+        </div>
       </div>
       ${!signedIn ? `
         <div class="card">
@@ -34,6 +39,7 @@ function renderPlayersTab() {
         <div class="card-grid-2">
           ${globalLb.map(r => {
             const isMe = r.uid === myUid;
+            const allBadges = [...(Array.isArray(r.specialBadges) ? r.specialBadges : []), ...(Array.isArray(r.badges) ? r.badges : [])];
             return `
               <div class="order-item" style="border-left:4px solid ${r.color || "#71e3ed"}; padding:10px; flex-direction:column; align-items:stretch; gap:8px;">
                 <div class="row-between">
@@ -41,7 +47,7 @@ function renderPlayersTab() {
                     <span class="pill num" style="padding:2px 6px;">${r.rank ? "#" + r.rank : "—"}</span>
                     <span class="dot" style="width:11px;height:11px;background:${r.color || "#71e3ed"};"></span>
                     <div style="min-width:0;">
-                      <div class="fw-bold" style="font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${r.flag ? `<span style="margin-right:4px;">${esc(r.flag)}</span>` : ""}${esc(r.name || "Player")}${isMe ? `<span class="pill pill-em" style="padding:1px 6px;margin-left:5px;">YOU</span>` : ""}${Array.isArray(r.badges) && r.badges.length ? `<span style="margin-left:5px;font-size:12px;">${r.badges.slice(0, 4).join("")}</span>` : ""}</div>
+                      <div class="fw-bold" style="font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${r.flag ? `<span style="margin-right:4px;">${esc(r.flag)}</span>` : ""}${esc(r.name || "Player")}${isMe ? `<span class="pill pill-em" style="padding:1px 6px;margin-left:5px;">YOU</span>` : ""}${allBadges.length ? `<span style="margin-left:5px;font-size:12px;">${allBadges.slice(0, 5).join("")}</span>` : ""}</div>
                       <div class="text-xs muted num">${r.handle ? "@" + esc(r.handle) + " · " : ""}${r.matches} rated · ${r.wins} wins</div>
                     </div>
                   </div>

@@ -16,6 +16,7 @@ let accountInboxUnsub = null;
 let accountLinkReqUnsub = null;
 let accountApprovedUnsub = null;
 let accountGlobalEloUnsub = null;
+let accountSiteConfigUnsub = null;
 let pendingApprovalUnsubs = [];
 let accountSyncInFlight = false;
 let accountSheetOpen = false;
@@ -145,6 +146,10 @@ function stopGlobalEloListener() {
     try { accountGlobalEloUnsub(); } catch (_) {}
     accountGlobalEloUnsub = null;
   }
+  if (accountSiteConfigUnsub) {
+    try { accountSiteConfigUnsub(); } catch (_) {}
+    accountSiteConfigUnsub = null;
+  }
 }
 
 function startGlobalEloListener(db) {
@@ -159,6 +164,15 @@ function startGlobalEloListener(db) {
   };
   ref.on("value", handler);
   accountGlobalEloUnsub = () => ref.off("value", handler);
+
+  const cfgRef = db.ref("siteConfig/eloConfig");
+  const cfgHandler = (snap) => {
+    const val = snap.val();
+    ui.account.eloConfig = val && typeof val === "object" ? val : null;
+    if (!ui.tv.isTVMode && ui.tab === "players") render();
+  };
+  cfgRef.on("value", cfgHandler);
+  accountSiteConfigUnsub = () => cfgRef.off("value", cfgHandler);
 }
 
 async function ensureMyGlobalEloProfile(db, profile) {
@@ -184,6 +198,7 @@ async function ensureMyGlobalEloProfile(db, profile) {
     lastMatchId: cur.lastMatchId || "",
     history: Array.isArray(cur.history) ? cur.history : [],
     badges: myBadges,
+    specialBadges: Array.isArray(cur.specialBadges) ? cur.specialBadges : [],
     updatedAt: Date.now()
   });
 }
@@ -252,6 +267,8 @@ async function processGlobalEloSubmission(entry) {
     lastMatchId: m.id,
     lastOnlineRoom: m.meta?.onlineRoom || "",
     history: prevHistA,
+    badges: Array.isArray(gA.badges) ? gA.badges : [],
+    specialBadges: Array.isArray(gA.specialBadges) ? gA.specialBadges : [],
     updatedAt: now
   };
 
@@ -269,6 +286,8 @@ async function processGlobalEloSubmission(entry) {
     lastMatchId: m.id,
     lastOnlineRoom: m.meta?.onlineRoom || "",
     history: prevHistB,
+    badges: Array.isArray(gB.badges) ? gB.badges : [],
+    specialBadges: Array.isArray(gB.specialBadges) ? gB.specialBadges : [],
     updatedAt: now
   };
 
@@ -1728,7 +1747,12 @@ function openAccountSheet() {
           <button class="btn btn-sm btn-primary" onclick="syncAccountNow(true)" ${a.syncStatus === "syncing" ? "disabled" : ""}>${uiIcon("cloud", 14)} Sync Now</button>
           <button class="btn btn-sm btn-danger" onclick="signOutOfficialAccount()">${uiIcon("logout", 14)} Sign Out</button>
         </div>
-        ${isAdminAccount() ? `<button class="btn btn-xs btn-ghost btn-block" onclick="confirmRecalculateGlobalElo()">${uiIcon("rotateCcw", 12)} Recalculate Global Elo from Matches</button>` : ""}
+        ${isAdminAccount() ? `
+          <div class="grid-2">
+            <button class="btn btn-xs btn-amber" onclick="accountSheetOpen=false; openAdminPanel()">🛠️ Admin Panel</button>
+            <button class="btn btn-xs btn-ghost" onclick="confirmRecalculateGlobalElo()">${uiIcon("rotateCcw", 12)} Recalc Elo</button>
+          </div>
+        ` : ""}
       </div>
     `);
     return;
