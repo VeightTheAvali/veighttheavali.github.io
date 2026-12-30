@@ -12,6 +12,13 @@ function switchTab(tab) {
 }
 
 function renderDefaultHeader() {
+  const signedIn = typeof isSignedInAccount === "function" && isSignedInAccount();
+  const handle = ui.account?.profile?.handle || "";
+  const syncDotColor =
+    ui.account?.syncStatus === "synced" ? "var(--accent)" :
+    ui.account?.syncStatus === "syncing" ? "var(--amber)" :
+    ui.account?.syncStatus === "error" ? "var(--crimson)" : "var(--text-3)";
+
   document.getElementById("shell-header").innerHTML = `
     <div class="hdr-row">
       <div class="brand-group">
@@ -22,7 +29,11 @@ function renderDefaultHeader() {
       <div class="row" style="gap:6px;">
         ${ui.installPrompt ? `<button class="btn btn-xs btn-primary" onclick="triggerAppInstall()">${uiIcon("download", 13)} Install</button>` : ""}
         <button class="btn btn-xs btn-ghost" onclick="openTVSheet()">${uiIcon("tv", 13)} TV</button>
-        <button class="btn btn-xs btn-ghost" onclick="openBackupSheet()">Backup</button>
+        <button class="btn btn-xs ${signedIn ? "" : "btn-ghost"}" onclick="openAccountSheet()" title="${signedIn ? "Official account & cloud sync" : "Sign in (optional)"}">
+          ${signedIn
+            ? `<span class="dot" style="width:6px;height:6px;background:${syncDotColor};"></span>@${esc(handle || "account")}`
+            : `${uiIcon("user", 13)} Account`}
+        </button>
       </div>
     </div>
   `;

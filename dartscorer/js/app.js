@@ -257,6 +257,7 @@ function triggerAppInstall() {
     if (roomParam.length >= 4 && roomParam.length <= 8) connectTVToRoom(roomParam);
   } else {
     initBackButtonNavigation();
+    if (typeof initAccountSystem === "function") initAccountSystem();
     render();
     if (getActiveMatch()) {
       scheduleBotThrowIfNeeded();

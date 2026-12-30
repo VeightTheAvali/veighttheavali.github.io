@@ -1,0 +1,50 @@
+{
+  "rules": {
+    "rooms": {
+      "$code": {
+        ".read": "auth != null",
+        "owner": {
+          ".write": "auth != null && (!data.exists() || data.val() === auth.uid)"
+        },
+        "state": {
+          ".write": "auth != null && root.child('rooms').child($code).child('owner').val() === auth.uid"
+        },
+        "screens": {
+          "$screenId": {
+            ".write": "auth != null"
+          }
+        }
+      }
+    },
+    "handles": {
+      "$handle": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && ((!data.exists() && newData.val() === auth.uid) || (data.val() === auth.uid && !newData.exists()))"
+      }
+    },
+    "publicProfiles": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider !== 'anonymous'"
+      }
+    },
+    "users": {
+      "$uid": {
+        "profile": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider !== 'anonymous'"
+        },
+        "syncData": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider !== 'anonymous'"
+        },
+        "inboxMatches": {
+          ".read": "auth != null && auth.uid === $uid",
+          "$matchId": {
+            ".write": "auth != null && (auth.uid === $uid || (auth.token.firebase.sign_in_provider !== 'anonymous' && !data.exists() && newData.child('fromUid').val() === auth.uid))"
+          }
+        }
+      }
+    }
+  }
+}

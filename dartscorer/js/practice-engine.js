@@ -475,6 +475,7 @@ function finishPracticeSession(save = true) {
     };
     state.practiceHistory.unshift(rec);
     saveState();
+    if (typeof scheduleAccountSync === "function") scheduleAccountSync(true);
     const pName = getPlayer(s.playerId).name;
     const titles = {
       atc: "Around the Clock",

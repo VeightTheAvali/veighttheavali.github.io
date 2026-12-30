@@ -5,6 +5,8 @@
    ============================================================================ */
 const STORAGE_KEY = "ochepro_state_v4";
 const UI_PREFS_KEY = "ochepro_ui_prefs_v1";
+const ACCOUNT_META_KEY = "ochepro_account_meta_v1";
+const PENDING_INBOX_KEY = "ochepro_pending_inbox_v1";
 const TV_STORAGE_KEY = "ochepro_tv_live_v1";
 const TV_CHANNEL_NAME = "ochepro_tv_channel_v1";
 const TV_HOST_ROOM_KEY = "ochepro_tv_host_room_v1";
@@ -41,7 +43,11 @@ const UI_ICONS = {
   check:       '<path d="M20 6 9 17l-5-5"/>',
   chevronUp:   '<path d="m18 15-6-6-6 6"/>',
   chevronDown: '<path d="m6 9 6 6 6-6"/>',
-  rotateCcw:   '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>'
+  rotateCcw:   '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+  user:        '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  cloud:       '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
+  link:        '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  logout:      '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>'
 };
 
 function uiIcon(name, size = 14) {
@@ -130,6 +136,7 @@ function loadState() {
 function saveState() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    if (typeof scheduleAccountSync === "function") scheduleAccountSync();
   } catch (e) {
     console.error("Failed to save state:", e);
     toast("Storage full. Export a backup", "cr");
@@ -149,6 +156,17 @@ const ui = {
   bullUp: null,
   botTimer: null,
   installPrompt: null,
+  account: {
+    ready: false,
+    authMode: "signin", // signin | signup
+    user: null,         // { uid, email, displayName, providerId }
+    profile: null,      // { uid, email, handle, name, color, flag, seed, favDouble, customCheckouts, primaryPlayerId }
+    syncStatus: "guest", // guest | syncing | synced | offline | error
+    lastSyncedAt: 0,
+    pendingSync: false,
+    error: "",
+    busy: false
+  },
   liveStatsTab: "overview", // overview | scoring | co | legs | heat
   liveStatsPlayerId: null,
   setup: {

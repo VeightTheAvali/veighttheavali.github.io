@@ -1,0 +1,1243 @@
+"use strict";
+
+/* ============================================================================
+   FIREBASE USER ACCOUNTS, CLOUD SYNC & MULTI-USER GUEST LINKING
+   - 100% optional: guest mode works offline in localStorage with zero sign-in
+   - Online (Firebase RTDB): profile, handle, players, archivedPlayers,
+     completedMatches, completedCricketMatches, tournaments, practiceHistory,
+     and shared inboxMatches for linked friends
+   - Local-only (localStorage): active/in-progress matches (savedMatches,
+     savedCricketMatches), undo stacks, UI/TV/HUD preferences
+   ============================================================================ */
+
+let firebaseAppPromise = null;
+let accountSyncTimer = null;
+let accountInboxUnsub = null;
+let accountSyncInFlight = false;
+let accountSheetOpen = false;
+
+function isFileProtocol() {
+  return typeof window !== "undefined" && window.location && window.location.protocol === "file:";
+}
+
+function ensureFirebaseApp() {
+  if (firebaseAppPromise) return firebaseAppPromise;
+  firebaseAppPromise = new Promise((resolve, reject) => {
+    const started = Date.now();
+    const check = () => {
+      if (window.firebase && firebase.auth && firebase.database) return resolve();
+      if (Date.now() - started > 8000) return reject(new Error("Firebase SDK did not load (check internet)"));
+      setTimeout(check, 120);
+    };
+    check();
+  }).then(() => {
+    if (Object.values(FIREBASE_CONFIG).includes("PASTE_HERE")) {
+      throw new Error("Fill in js/firebase-config.js");
+    }
+    if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+    return { auth: firebase.auth(), db: firebase.database() };
+  });
+  firebaseAppPromise.catch(() => { firebaseAppPromise = null; });
+  return firebaseAppPromise;
+}
+
+function cleanHandle(raw) {
+  return String(raw || "")
+    .trim()
+    .toLowerCase()
+    .replace(/^@+/, "")
+    .replace(/[^a-z0-9_-]/g, "")
+    .slice(0, 20);
+}
+
+function friendlyAuthError(err) {
+  const code = err?.code || "";
+  if (code === "auth/invalid-email") return "Enter a valid email address.";
+  if (code === "auth/user-not-found" || code === "auth/wrong-password" || code === "auth/invalid-credential") {
+    return "Incorrect email or password.";
+  }
+  if (code === "auth/email-already-in-use") return "An account with that email already exists.";
+  if (code === "auth/weak-password") return "Password must be at least 6 characters.";
+  if (code === "auth/popup-closed-by-user") return "Sign-in popup was closed.";
+  if (code === "auth/popup-blocked") return "Popup blocked by browser. Allow popups for this site.";
+  if (code === "auth/unauthorized-domain") return "This domain is not authorized in Firebase Console → Authentication → Settings.";
+  if (code === "auth/operation-not-supported-in-this-environment") {
+    return "Sign-in requires HTTPS or localhost (not file://).";
+  }
+  if (code === "auth/network-request-failed") return "Network error. Check your internet connection.";
+  if (code === "PERMISSION_DENIED" || /permission_denied/i.test(err?.message || "")) {
+    return "Firebase Database rules blocked access. Paste firebase-rules.json in Firebase Console.";
+  }
+  return err?.message || "Account error.";
+}
+
+function isSignedInAccount() {
+  return !!(ui.account && ui.account.user && ui.account.user.uid);
+}
+
+function getSelfPlayer() {
+  if (!isSignedInAccount()) return null;
+  const uid = ui.account.user.uid;
+  const prefId = ui.account.profile?.primaryPlayerId;
+  return state.players.find(p => p.linkedUid === uid)
+    || (prefId ? state.players.find(p => p.id === prefId) : null)
+    || null;
+}
+
+function loadAccountMeta() {
+  try {
+    const raw = localStorage.getItem(ACCOUNT_META_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function saveAccountMeta(patch) {
+  try {
+    const next = { ...loadAccountMeta(), ...patch };
+    localStorage.setItem(ACCOUNT_META_KEY, JSON.stringify(next));
+  } catch (_) {}
+}
+
+function loadPendingInboxQueue() {
+  try {
+    const raw = localStorage.getItem(PENDING_INBOX_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function savePendingInboxQueue(list) {
+  try {
+    localStorage.setItem(PENDING_INBOX_KEY, JSON.stringify(list || []));
+  } catch (_) {}
+}
+
+/* ============================================================================
+   PLAYER ID REMAPPING (MERGE LOCAL GUEST INTO OFFICIAL PLAYER)
+   ============================================================================ */
+function remapPlayerIdInX01Match(m, oldId, newId) {
+  if (!m || oldId === newId) return;
+  if (Array.isArray(m.players)) {
+    m.players.forEach(p => { if (p.id === oldId) p.id = newId; });
+  }
+  if (Array.isArray(m.visits)) {
+    m.visits.forEach(v => { if (v.playerId === oldId) v.playerId = newId; });
+  }
+  if (Array.isArray(m.legHistory)) {
+    m.legHistory.forEach(l => {
+      if (l.winnerId === oldId) l.winnerId = newId;
+      if (l.starterId === oldId) l.starterId = newId;
+    });
+  }
+  if (m.winnerId === oldId) m.winnerId = newId;
+}
+
+function remapPlayerIdInCricketMatch(m, oldId, newId) {
+  if (!m || oldId === newId) return;
+  if (Array.isArray(m.players)) {
+    m.players.forEach(p => { if (p.id === oldId) p.id = newId; });
+  }
+  if (m.winnerId === oldId) m.winnerId = newId;
+}
+
+function remapPlayerIdEverywhere(oldId, newId) {
+  if (!oldId || !newId || oldId === newId) return;
+  (state.savedMatches || []).forEach(m => remapPlayerIdInX01Match(m, oldId, newId));
+  (state.completedMatches || []).forEach(m => remapPlayerIdInX01Match(m, oldId, newId));
+  (state.savedCricketMatches || []).forEach(m => remapPlayerIdInCricketMatch(m, oldId, newId));
+  (state.completedCricketMatches || []).forEach(m => remapPlayerIdInCricketMatch(m, oldId, newId));
+  (state.practiceHistory || []).forEach(h => { if (h.playerId === oldId) h.playerId = newId; });
+  (state.tournaments || []).forEach(t => {
+    if (Array.isArray(t.playerIds)) t.playerIds = t.playerIds.map(id => id === oldId ? newId : id);
+    if (t.winnerId === oldId) t.winnerId = newId;
+    (t.fixtures || []).forEach(fx => {
+      if (fx.p1 === oldId) fx.p1 = newId;
+      if (fx.p2 === oldId) fx.p2 = newId;
+      if (fx.winnerId === oldId) fx.winnerId = newId;
+    });
+  });
+  if (Array.isArray(ui.setup.selectedPlayers)) {
+    ui.setup.selectedPlayers = [...new Set(ui.setup.selectedPlayers.map(id => id === oldId ? newId : id))];
+  }
+  (ui.setup.teams || []).forEach(tm => {
+    if (Array.isArray(tm.memberIds)) {
+      tm.memberIds = [...new Set(tm.memberIds.map(id => id === oldId ? newId : id))];
+    }
+  });
+  if (ui.practice.playerId === oldId) ui.practice.playerId = newId;
+  if (ui.stats.playerId === oldId) ui.stats.playerId = newId;
+  if (ui.stats.h2hP1 === oldId) ui.stats.h2hP1 = newId;
+  if (ui.stats.h2hP2 === oldId) ui.stats.h2hP2 = newId;
+  state.archivedPlayers = (state.archivedPlayers || []).filter(p => p.id !== oldId);
+}
+
+/* ============================================================================
+   SMART MERGE BY ID (LOCAL + CLOUD)
+   ============================================================================ */
+function isUnusedDefaultGuest(p) {
+  if (!p) return false;
+  if (p.id !== "p_1" && p.id !== "p_2") return false;
+  if (p.name !== "Player 1" && p.name !== "Player 2") return false;
+  if (p.linkedUid) return false;
+  const used =
+    (state.completedMatches || []).some(m => m.players?.some(x => x.id === p.id)) ||
+    (state.savedMatches || []).some(m => m.players?.some(x => x.id === p.id)) ||
+    (state.completedCricketMatches || []).some(m => m.players?.some(x => x.id === p.id)) ||
+    (state.savedCricketMatches || []).some(m => m.players?.some(x => x.id === p.id)) ||
+    (state.practiceHistory || []).some(h => h.playerId === p.id);
+  return !used;
+}
+
+function mergeById(localArr, cloudArr, scoreFn) {
+  const map = new Map();
+  (cloudArr || []).forEach(item => {
+    if (item && item.id) map.set(item.id, item);
+  });
+  (localArr || []).forEach(item => {
+    if (!item || !item.id) return;
+    const prev = map.get(item.id);
+    if (!prev) {
+      map.set(item.id, item);
+    } else if (scoreFn) {
+      map.set(item.id, scoreFn(item) >= scoreFn(prev) ? item : prev);
+    }
+  });
+  return Array.from(map.values());
+}
+
+function mergeLocalAndCloudState(cloudData) {
+  if (!cloudData || typeof cloudData !== "object") return;
+
+  const cloudPlayers = Array.isArray(cloudData.players) ? cloudData.players : [];
+  const localPlayers = (state.players || []).filter(p => !(cloudPlayers.length && isUnusedDefaultGuest(p)));
+
+  const mergedPlayers = mergeById(localPlayers, cloudPlayers, p => (p.updatedAt || p.createdAt || 0) + (p.linkedUid ? 1e12 : 0));
+  const activeIds = new Set(mergedPlayers.map(p => p.id));
+
+  const mergedArchived = mergeById(state.archivedPlayers, cloudData.archivedPlayers)
+    .filter(p => !activeIds.has(p.id));
+
+  const mergedX01 = mergeById(
+    state.completedMatches,
+    cloudData.completedMatches,
+    m => m.completedAt || m.updatedAt || m.createdAt || 0
+  ).sort((a, b) => (b.completedAt || b.createdAt || 0) - (a.completedAt || a.createdAt || 0));
+
+  const mergedCricket = mergeById(
+    state.completedCricketMatches,
+    cloudData.completedCricketMatches,
+    m => m.completedAt || m.updatedAt || m.createdAt || 0
+  ).sort((a, b) => (b.completedAt || b.createdAt || 0) - (a.completedAt || a.createdAt || 0));
+
+  const mergedTourneys = mergeById(
+    state.tournaments,
+    cloudData.tournaments,
+    t => t.updatedAt || t.createdAt || 0
+  ).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+  const mergedPractice = mergeById(
+    state.practiceHistory,
+    cloudData.practiceHistory,
+    h => h.ts || 0
+  ).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+
+  state.players = mergedPlayers.length ? mergedPlayers : defaultState().players;
+  state.archivedPlayers = mergedArchived;
+  state.completedMatches = mergedX01;
+  state.completedCricketMatches = mergedCricket;
+  state.tournaments = mergedTourneys;
+  state.practiceHistory = mergedPractice;
+
+  // Keep valid setup selections
+  const validSel = (ui.setup.selectedPlayers || []).filter(id => state.players.some(p => p.id === id));
+  ui.setup.selectedPlayers = validSel.length ? validSel : state.players.slice(0, 2).map(p => p.id);
+  if (!state.players.some(p => p.id === ui.practice.playerId)) {
+    ui.practice.playerId = state.players[0]?.id || "";
+  }
+}
+
+function buildCloudSyncPayload() {
+  return {
+    version: 1,
+    updatedAt: Date.now(),
+    players: state.players || [],
+    archivedPlayers: state.archivedPlayers || [],
+    completedMatches: state.completedMatches || [],
+    completedCricketMatches: state.completedCricketMatches || [],
+    tournaments: state.tournaments || [],
+    practiceHistory: state.practiceHistory || []
+  };
+}
+
+/* ============================================================================
+   ACCOUNT SYNC & PUBLIC PROFILE HELPERS
+   ============================================================================ */
+function buildPublicProfile(profile) {
+  return {
+    uid: profile.uid,
+    handle: profile.handle || "",
+    name: profile.name || "Player",
+    color: profile.color || "#71e3ed",
+    flag: profile.flag || "",
+    seed: profile.seed || "",
+    favDouble: profile.favDouble || "",
+    updatedAt: Date.now()
+  };
+}
+
+async function claimUniqueHandle(db, uid, desiredRaw, oldHandle = "") {
+  let base = cleanHandle(desiredRaw);
+  if (base.length < 3) base = ("player" + uid.slice(0, 5)).toLowerCase();
+  const prev = cleanHandle(oldHandle);
+  if (prev && prev === base) return prev;
+
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const candidate = attempt === 0 ? base : `${base.slice(0, 15)}${Math.floor(100 + Math.random() * 900)}`;
+    const ref = db.ref("handles/" + candidate);
+    const snap = await ref.once("value");
+    if (!snap.exists() || snap.val() === uid) {
+      await ref.set(uid);
+      if (prev && prev !== candidate) {
+        db.ref("handles/" + prev).remove().catch(() => {});
+      }
+      return candidate;
+    }
+    if (attempt === 0 && oldHandle) {
+      throw new Error(`Handle @${candidate} is already taken.`);
+    }
+  }
+  const fallback = `u_${uid.slice(0, 8).toLowerCase()}`;
+  await db.ref("handles/" + fallback).set(uid);
+  return fallback;
+}
+
+function scheduleAccountSync(immediate = false) {
+  if (!isSignedInAccount()) return;
+  ui.account.pendingSync = true;
+  saveAccountMeta({ pendingSync: true });
+  clearTimeout(accountSyncTimer);
+  if (immediate) {
+    syncAccountNow(false);
+  } else {
+    accountSyncTimer = setTimeout(() => syncAccountNow(false), 1400);
+  }
+}
+
+async function syncAccountNow(manual = false) {
+  if (!isSignedInAccount()) return;
+  if (accountSyncInFlight) return;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    ui.account.syncStatus = "offline";
+    ui.account.pendingSync = true;
+    saveAccountMeta({ pendingSync: true });
+    refreshAccountUI();
+    return;
+  }
+
+  accountSyncInFlight = true;
+  ui.account.syncStatus = "syncing";
+  ui.account.error = "";
+  refreshAccountUI();
+
+  try {
+    const { db } = await ensureFirebaseApp();
+    const uid = ui.account.user.uid;
+
+    // Keep public profile synced with self player if linked
+    const selfPlayer = getSelfPlayer();
+    if (selfPlayer && ui.account.profile) {
+      const p = ui.account.profile;
+      p.name = selfPlayer.name;
+      p.color = selfPlayer.color;
+      p.flag = selfPlayer.flag || "";
+      p.seed = selfPlayer.seed || "";
+      p.favDouble = selfPlayer.favDouble || "";
+      p.customCheckouts = selfPlayer.customCheckouts || {};
+      p.primaryPlayerId = selfPlayer.id;
+      p.updatedAt = Date.now();
+      await Promise.all([
+        db.ref(`users/${uid}/profile`).set(p),
+        db.ref(`publicProfiles/${uid}`).set(buildPublicProfile(p))
+      ]);
+    }
+
+    const payload = buildCloudSyncPayload();
+    await db.ref(`users/${uid}/syncData`).set(JSON.stringify(payload));
+
+    ui.account.syncStatus = "synced";
+    ui.account.lastSyncedAt = Date.now();
+    ui.account.pendingSync = false;
+    saveAccountMeta({ lastSyncedAt: ui.account.lastSyncedAt, pendingSync: false });
+    await flushPendingFriendMatches();
+    if (manual) toast("Synced to cloud", "em");
+  } catch (err) {
+    console.error("Cloud sync failed:", err);
+    ui.account.syncStatus = navigator.onLine === false ? "offline" : "error";
+    ui.account.error = friendlyAuthError(err);
+    ui.account.pendingSync = true;
+    saveAccountMeta({ pendingSync: true });
+    if (manual) toast(ui.account.error, "cr");
+  } finally {
+    accountSyncInFlight = false;
+    refreshAccountUI();
+  }
+}
+
+/* ============================================================================
+   MULTI-USER FRIEND LINKING & SHARED MATCH DELIVERY
+   ============================================================================ */
+async function lookupAccountByHandle(rawHandle) {
+  const handle = cleanHandle(rawHandle);
+  if (handle.length < 3) throw new Error("Enter a handle (at least 3 characters).");
+  const { db } = await ensureFirebaseApp();
+  // Ensure we have at least an auth session (real or anon) to read handles
+  if (!firebase.auth().currentUser) {
+    await firebase.auth().signInAnonymously();
+  }
+  const uidSnap = await db.ref("handles/" + handle).once("value");
+  if (!uidSnap.exists()) throw new Error(`No official account found for @${handle}.`);
+  const uid = uidSnap.val();
+  const profSnap = await db.ref("publicProfiles/" + uid).once("value");
+  if (!profSnap.exists()) throw new Error(`Profile for @${handle} is unavailable.`);
+  return profSnap.val();
+}
+
+async function linkPlayerToOfficialAccount(playerId, rawHandle, pullAppearance = true) {
+  const p = state.players.find(x => x.id === playerId);
+  if (!p) return;
+  try {
+    const pub = await lookupAccountByHandle(rawHandle);
+    const existingWithUid = state.players.find(x => x.id !== playerId && x.linkedUid === pub.uid);
+    if (existingWithUid) {
+      toast(`@${pub.handle} is already linked to ${existingWithUid.name}`, "am");
+      return;
+    }
+    p.linkedUid = pub.uid;
+    p.linkedHandle = pub.handle;
+    p.isSelf = isSignedInAccount() && pub.uid === ui.account.user.uid;
+    p.updatedAt = Date.now();
+    if (pullAppearance) {
+      if (pub.name) p.name = pub.name;
+      if (pub.color) p.color = pub.color;
+      if (pub.flag !== undefined) p.flag = pub.flag || "";
+      if (pub.seed !== undefined) p.seed = pub.seed || "";
+      if (pub.favDouble !== undefined) p.favDouble = pub.favDouble || "";
+    }
+    if (p.isSelf && ui.account.profile) {
+      ui.account.profile.primaryPlayerId = p.id;
+    }
+    saveState();
+    toast(`Linked ${p.name} to @${pub.handle}`, "em");
+    closeSheet();
+    render();
+  } catch (err) {
+    toast(friendlyAuthError(err), "cr");
+  }
+}
+
+async function refreshLinkedPlayerProfile(playerId) {
+  const p = state.players.find(x => x.id === playerId);
+  if (!p || !p.linkedUid) return;
+  try {
+    const { db } = await ensureFirebaseApp();
+    if (!firebase.auth().currentUser) await firebase.auth().signInAnonymously();
+    const snap = await db.ref("publicProfiles/" + p.linkedUid).once("value");
+    if (!snap.exists()) { toast("Official profile not found", "am"); return; }
+    const pub = snap.val();
+    p.linkedHandle = pub.handle || p.linkedHandle;
+    if (pub.name) p.name = pub.name;
+    if (pub.color) p.color = pub.color;
+    p.flag = pub.flag || "";
+    p.seed = pub.seed || "";
+    p.favDouble = pub.favDouble || "";
+    p.updatedAt = Date.now();
+    saveState();
+    toast(`Refreshed @${p.linkedHandle}`, "em");
+    render();
+  } catch (err) {
+    toast(friendlyAuthError(err), "cr");
+  }
+}
+
+function unlinkPlayerFromOfficialAccount(playerId) {
+  const p = state.players.find(x => x.id === playerId);
+  if (!p) return;
+  const wasSelf = isSignedInAccount() && p.linkedUid === ui.account.user.uid;
+  delete p.linkedUid;
+  delete p.linkedHandle;
+  delete p.isSelf;
+  p.updatedAt = Date.now();
+  if (wasSelf && ui.account.profile && ui.account.profile.primaryPlayerId === p.id) {
+    ui.account.profile.primaryPlayerId = "";
+  }
+  saveState();
+  toast(`${p.name} is now a local guest`, "am");
+  closeSheet();
+  render();
+}
+
+function notifyMatchCompleted(completedMatch, matchType = "x01") {
+  if (!completedMatch) return;
+  if (isSignedInAccount()) {
+    scheduleAccountSync(true);
+    deliverSharedMatchToLinkedFriends(completedMatch, matchType);
+  }
+}
+
+async function deliverSharedMatchToLinkedFriends(completedMatch, matchType) {
+  if (!isSignedInAccount() || !completedMatch || !Array.isArray(completedMatch.players)) return;
+  const myUid = ui.account.user.uid;
+  const myHandle = ui.account.profile?.handle || "";
+  const myName = ui.account.profile?.name || ui.account.user.displayName || "Player";
+
+  const linkedFriends = [];
+  completedMatch.players.forEach(mp => {
+    const info = getPlayer(mp.id);
+    if (info && info.linkedUid && info.linkedUid !== myUid) {
+      linkedFriends.push({ targetUid: info.linkedUid, localPlayerId: mp.id, handle: info.linkedHandle || "" });
+    }
+  });
+  if (!linkedFriends.length) return;
+
+  const playersMeta = completedMatch.players.map(mp => {
+    const info = getPlayer(mp.id);
+    return {
+      id: mp.id,
+      name: info.name,
+      color: info.color,
+      flag: info.flag || "",
+      seed: info.seed || "",
+      linkedUid: info.linkedUid || "",
+      linkedHandle: info.linkedHandle || ""
+    };
+  });
+
+  const cleanCopy = JSON.parse(JSON.stringify(completedMatch));
+  cleanCopy.undoStack = [];
+
+  const pending = loadPendingInboxQueue();
+  linkedFriends.forEach(fr => {
+    const packet = {
+      targetUid: fr.targetUid,
+      matchId: completedMatch.id,
+      record: {
+        id: completedMatch.id,
+        type: matchType,
+        fromUid: myUid,
+        fromHandle: myHandle,
+        fromName: myName,
+        recipientLocalId: fr.localPlayerId,
+        sentAt: Date.now(),
+        payload: JSON.stringify(cleanCopy),
+        playersMeta: JSON.stringify(playersMeta)
+      }
+    };
+    if (!pending.some(x => x.targetUid === packet.targetUid && x.matchId === packet.matchId)) {
+      pending.push(packet);
+    }
+  });
+  savePendingInboxQueue(pending);
+  await flushPendingFriendMatches();
+}
+
+async function flushPendingFriendMatches() {
+  if (!isSignedInAccount()) return;
+  const queue = loadPendingInboxQueue();
+  if (!queue.length) return;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+
+  try {
+    const { db } = await ensureFirebaseApp();
+    const remaining = [];
+    for (const item of queue) {
+      try {
+        await db.ref(`users/${item.targetUid}/inboxMatches/${item.matchId}`).set(item.record);
+      } catch (err) {
+        // If already exists (duplicate) drop it; otherwise keep for retry
+        if (!/permission_denied/i.test(err?.message || "")) {
+          remaining.push(item);
+        }
+      }
+    }
+    savePendingInboxQueue(remaining);
+  } catch (_) {}
+}
+
+function stopInboxListener() {
+  if (accountInboxUnsub) {
+    try { accountInboxUnsub(); } catch (_) {}
+    accountInboxUnsub = null;
+  }
+}
+
+function startInboxListener(db, userId) {
+  stopInboxListener();
+  const ref = db.ref(`users/${userId}/inboxMatches`);
+  const handler = async (snap) => {
+    const val = snap.val();
+    if (!val || typeof val !== "object") return;
+    const entries = Object.entries(val);
+    if (!entries.length) return;
+
+    // Ensure recipient has a self player ID to map incoming matches into
+    let selfPlayer = getSelfPlayer();
+    if (!selfPlayer) {
+      const p = ui.account.profile || {};
+      selfPlayer = {
+        id: p.primaryPlayerId || uid("p"),
+        name: p.name || ui.account.user?.displayName || "Me",
+        color: p.color || "#71e3ed",
+        flag: p.flag || "",
+        seed: p.seed || "",
+        favDouble: p.favDouble || "",
+        customCheckouts: p.customCheckouts || {},
+        linkedUid: userId,
+        linkedHandle: p.handle || "",
+        isSelf: true,
+        createdAt: Date.now()
+      };
+      state.players.unshift(selfPlayer);
+      if (ui.account.profile) ui.account.profile.primaryPlayerId = selfPlayer.id;
+    }
+
+    let importedCount = 0;
+    const senders = new Set();
+
+    for (const [matchId, rec] of entries) {
+      try {
+        const matchObj = JSON.parse(rec.payload || "null");
+        const metaList = JSON.parse(rec.playersMeta || "[]");
+        if (!matchObj || !matchObj.id) continue;
+
+        const targetList = rec.type === "cricket" ? state.completedCricketMatches : state.completedMatches;
+        if (!targetList.some(m => m.id === matchObj.id)) {
+          // Remap recipient's local player ID to their own selfPlayer.id
+          if (rec.recipientLocalId && rec.recipientLocalId !== selfPlayer.id) {
+            if (rec.type === "cricket") remapPlayerIdInCricketMatch(matchObj, rec.recipientLocalId, selfPlayer.id);
+            else remapPlayerIdInX01Match(matchObj, rec.recipientLocalId, selfPlayer.id);
+          }
+
+          // Remap any opponent that is already linked in our local roster by linkedUid,
+          // or add unknown opponents to archivedPlayers so names/colors display nicely
+          (metaList || []).forEach(om => {
+            if (!om || !om.id || om.id === rec.recipientLocalId) return;
+            const localLinked = om.linkedUid
+              ? state.players.find(p => p.linkedUid === om.linkedUid)
+              : null;
+            if (localLinked && localLinked.id !== om.id) {
+              if (rec.type === "cricket") remapPlayerIdInCricketMatch(matchObj, om.id, localLinked.id);
+              else remapPlayerIdInX01Match(matchObj, om.id, localLinked.id);
+            } else if (!state.players.some(p => p.id === om.id) && !(state.archivedPlayers || []).some(p => p.id === om.id)) {
+              state.archivedPlayers.push({
+                id: om.id,
+                name: om.name || "Opponent",
+                color: om.color || "#9c85ff",
+                flag: om.flag || "",
+                seed: om.seed || "",
+                linkedUid: om.linkedUid || "",
+                linkedHandle: om.linkedHandle || ""
+              });
+            }
+          });
+
+          targetList.unshift(matchObj);
+          targetList.sort((a, b) => (b.completedAt || b.createdAt || 0) - (a.completedAt || a.createdAt || 0));
+          importedCount++;
+          if (rec.fromHandle) senders.add("@" + rec.fromHandle);
+          else if (rec.fromName) senders.add(rec.fromName);
+        }
+
+        // Remove processed inbox item
+        await db.ref(`users/${userId}/inboxMatches/${matchId}`).remove().catch(() => {});
+      } catch (err) {
+        console.error("Failed to import inbox match:", err);
+      }
+    }
+
+    if (importedCount > 0) {
+      saveState();
+      const fromText = senders.size ? ` from ${Array.from(senders).join(", ")}` : "";
+      toast(`Synced ${importedCount} shared match${importedCount === 1 ? "" : "es"}${fromText}`, "em");
+      render();
+    }
+  };
+  ref.on("value", handler);
+  accountInboxUnsub = () => ref.off("value", handler);
+}
+
+/* ============================================================================
+   AUTH LIFECYCLE (BOOTSTRAP, SIGN IN, SIGN UP, GOOGLE, SIGN OUT)
+   ============================================================================ */
+async function onSignedInUser(fbUser) {
+  const { db } = await ensureFirebaseApp();
+  const uid = fbUser.uid;
+
+  ui.account.user = {
+    uid,
+    email: fbUser.email || "",
+    displayName: fbUser.displayName || "",
+    providerId: fbUser.providerData?.[0]?.providerId || "password"
+  };
+  ui.account.syncStatus = "syncing";
+  ui.account.error = "";
+  refreshAccountUI();
+
+  try {
+    const [profSnap, dataSnap] = await Promise.all([
+      db.ref(`users/${uid}/profile`).once("value"),
+      db.ref(`users/${uid}/syncData`).once("value")
+    ]);
+
+    let profile = profSnap.val();
+    const pendingSignup = window.__pendingSignupProfile || null;
+    window.__pendingSignupProfile = null;
+
+    if (!profile) {
+      const baseName = (pendingSignup?.name || fbUser.displayName || (fbUser.email ? fbUser.email.split("@")[0] : "") || "Player").slice(0, 22);
+      const desiredHandle = pendingSignup?.handle || baseName;
+      const handle = await claimUniqueHandle(db, uid, desiredHandle);
+      profile = {
+        uid,
+        email: fbUser.email || "",
+        handle,
+        name: baseName,
+        color: "#71e3ed",
+        flag: "",
+        seed: "",
+        favDouble: "",
+        customCheckouts: {},
+        primaryPlayerId: "",
+        createdAt: Date.now(),
+        updatedAt: Date.now()
+      };
+      await Promise.all([
+        db.ref(`users/${uid}/profile`).set(profile),
+        db.ref(`publicProfiles/${uid}`).set(buildPublicProfile(profile))
+      ]);
+    } else if (!profile.handle) {
+      profile.handle = await claimUniqueHandle(db, uid, profile.name || fbUser.displayName || fbUser.email?.split("@")[0]);
+      await Promise.all([
+        db.ref(`users/${uid}/profile/handle`).set(profile.handle),
+        db.ref(`publicProfiles/${uid}`).set(buildPublicProfile(profile))
+      ]);
+    }
+
+    ui.account.profile = profile;
+
+    // Smart merge cloud syncData with local state
+    if (dataSnap.exists() && typeof dataSnap.val() === "string") {
+      try {
+        const cloudObj = JSON.parse(dataSnap.val());
+        mergeLocalAndCloudState(cloudObj);
+      } catch (e) {
+        console.error("Failed to parse cloud syncData:", e);
+      }
+    }
+
+    // Ensure self player link if primaryPlayerId already exists in merged players
+    if (profile.primaryPlayerId) {
+      const sp = state.players.find(p => p.id === profile.primaryPlayerId);
+      if (sp) {
+        sp.linkedUid = uid;
+        sp.linkedHandle = profile.handle;
+        sp.isSelf = true;
+      }
+    }
+
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    startInboxListener(db, uid);
+    await syncAccountNow(false);
+
+    // If user hasn't claimed a local guest player as "Me" yet, offer picker when Account sheet is open or just signed in
+    if (!getSelfPlayer() && window.__justSignedInExplicitly) {
+      window.__justSignedInExplicitly = false;
+      openClaimSelfSheet();
+    } else {
+      window.__justSignedInExplicitly = false;
+      if (accountSheetOpen) openAccountSheet();
+      render();
+    }
+  } catch (err) {
+    console.error("Account load error:", err);
+    ui.account.syncStatus = "error";
+    ui.account.error = friendlyAuthError(err);
+    refreshAccountUI();
+  }
+}
+
+function initAccountSystem() {
+  if (ui.tv.isTVMode) return;
+  const meta = loadAccountMeta();
+  ui.account.lastSyncedAt = meta.lastSyncedAt || 0;
+  ui.account.pendingSync = !!meta.pendingSync;
+
+  window.addEventListener("online", () => {
+    if (isSignedInAccount() && (ui.account.pendingSync || ui.account.syncStatus === "offline")) {
+      syncAccountNow(false);
+    }
+  });
+  window.addEventListener("offline", () => {
+    if (isSignedInAccount()) {
+      ui.account.syncStatus = "offline";
+      refreshAccountUI();
+    }
+  });
+
+  ensureFirebaseApp().then(({ auth }) => {
+    auth.onAuthStateChanged(fbUser => {
+      ui.account.ready = true;
+      if (fbUser && !fbUser.isAnonymous) {
+        onSignedInUser(fbUser);
+      } else {
+        stopInboxListener();
+        ui.account.user = null;
+        ui.account.profile = null;
+        ui.account.syncStatus = "guest";
+        ui.account.error = "";
+        refreshAccountUI();
+      }
+    });
+  }).catch(() => {
+    ui.account.ready = true;
+    ui.account.syncStatus = "guest";
+  });
+}
+
+async function submitEmailAuth(mode) {
+  const email = (document.getElementById("acc-email")?.value || "").trim();
+  const pass = document.getElementById("acc-pass")?.value || "";
+  const name = (document.getElementById("acc-name")?.value || "").trim();
+  const handle = cleanHandle(document.getElementById("acc-handle")?.value || "");
+
+  if (!email || !pass) { toast("Enter email and password", "am"); return; }
+  if (mode === "signup" && pass.length < 6) { toast("Password must be at least 6 characters", "am"); return; }
+
+  ui.account.busy = true;
+  ui.account.error = "";
+  openAccountSheet();
+
+  try {
+    const { auth } = await ensureFirebaseApp();
+    window.__justSignedInExplicitly = true;
+    if (mode === "signup") {
+      window.__pendingSignupProfile = { name, handle };
+      const cred = await auth.createUserWithEmailAndPassword(email, pass);
+      if (name && cred.user) {
+        await cred.user.updateProfile({ displayName: name }).catch(() => {});
+      }
+      toast("Account created", "em");
+    } else {
+      await auth.signInWithEmailAndPassword(email, pass);
+      toast("Signed in", "em");
+    }
+  } catch (err) {
+    window.__justSignedInExplicitly = false;
+    window.__pendingSignupProfile = null;
+    ui.account.error = friendlyAuthError(err);
+    toast(ui.account.error, "cr");
+  } finally {
+    ui.account.busy = false;
+    if (accountSheetOpen) openAccountSheet();
+  }
+}
+
+async function signInWithGoogleAccount() {
+  ui.account.busy = true;
+  ui.account.error = "";
+  openAccountSheet();
+
+  try {
+    const { auth } = await ensureFirebaseApp();
+    window.__justSignedInExplicitly = true;
+    const provider = new firebase.auth.GoogleAuthProvider();
+    await auth.signInWithPopup(provider);
+    toast("Signed in with Google", "em");
+  } catch (err) {
+    window.__justSignedInExplicitly = false;
+    ui.account.error = friendlyAuthError(err);
+    if (err?.code !== "auth/popup-closed-by-user") toast(ui.account.error, "cr");
+  } finally {
+    ui.account.busy = false;
+    if (accountSheetOpen) openAccountSheet();
+  }
+}
+
+async function sendAccountPasswordReset() {
+  const email = (document.getElementById("acc-email")?.value || "").trim();
+  if (!email) { toast("Enter your email first", "am"); return; }
+  try {
+    const { auth } = await ensureFirebaseApp();
+    await auth.sendPasswordResetEmail(email);
+    toast("Password reset email sent", "em");
+  } catch (err) {
+    toast(friendlyAuthError(err), "cr");
+  }
+}
+
+async function signOutOfficialAccount() {
+  try {
+    const { auth } = await ensureFirebaseApp();
+    stopInboxListener();
+    clearTimeout(accountSyncTimer);
+    await auth.signOut();
+    if (typeof cloudReady !== "undefined") cloudReady = null;
+    ui.account.user = null;
+    ui.account.profile = null;
+    ui.account.syncStatus = "guest";
+    ui.account.error = "";
+    toast("Signed out — local data kept in guest mode", "am");
+    closeSheet();
+    render();
+  } catch (err) {
+    toast(friendlyAuthError(err), "cr");
+  }
+}
+
+async function saveAccountHandle() {
+  if (!isSignedInAccount() || !ui.account.profile) return;
+  const raw = document.getElementById("acc-edit-handle")?.value || "";
+  const wanted = cleanHandle(raw);
+  if (wanted.length < 3) { toast("Handle must be 3–20 letters/numbers", "am"); return; }
+  try {
+    const { db } = await ensureFirebaseApp();
+    const uid = ui.account.user.uid;
+    const oldHandle = ui.account.profile.handle || "";
+    const finalHandle = await claimUniqueHandle(db, uid, wanted, oldHandle);
+    ui.account.profile.handle = finalHandle;
+    ui.account.profile.updatedAt = Date.now();
+    const sp = getSelfPlayer();
+    if (sp) sp.linkedHandle = finalHandle;
+    await Promise.all([
+      db.ref(`users/${uid}/profile`).set(ui.account.profile),
+      db.ref(`publicProfiles/${uid}`).set(buildPublicProfile(ui.account.profile))
+    ]);
+    saveState();
+    toast(`Handle updated to @${finalHandle}`, "em");
+    openAccountSheet();
+    render();
+  } catch (err) {
+    toast(friendlyAuthError(err), "cr");
+  }
+}
+
+function claimLocalPlayerAsSelf(localPlayerId) {
+  if (!isSignedInAccount() || !ui.account.profile) return;
+  const userId = ui.account.user.uid;
+  const profile = ui.account.profile;
+  const existingSelf = getSelfPlayer();
+
+  if (localPlayerId === "__new__") {
+    const np = {
+      id: profile.primaryPlayerId || uid("p"),
+      name: profile.name || "Player",
+      color: profile.color || "#71e3ed",
+      flag: profile.flag || "",
+      seed: profile.seed || "",
+      favDouble: profile.favDouble || "",
+      customCheckouts: profile.customCheckouts || {},
+      linkedUid: userId,
+      linkedHandle: profile.handle || "",
+      isSelf: true,
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    };
+    state.players.unshift(np);
+    profile.primaryPlayerId = np.id;
+    saveState();
+    syncAccountNow(false);
+    toast(`Created your player profile (${np.name})`, "em");
+    closeSheet();
+    render();
+    return;
+  }
+
+  const chosen = state.players.find(p => p.id === localPlayerId);
+  if (!chosen) return;
+
+  if (existingSelf && existingSelf.id !== chosen.id) {
+    // Merge local guest history into existing official self player!
+    remapPlayerIdEverywhere(chosen.id, existingSelf.id);
+    state.players = state.players.filter(p => p.id !== chosen.id);
+    existingSelf.linkedUid = userId;
+    existingSelf.linkedHandle = profile.handle || "";
+    existingSelf.isSelf = true;
+    existingSelf.updatedAt = Date.now();
+    profile.primaryPlayerId = existingSelf.id;
+    toast(`Merged ${chosen.name} into ${existingSelf.name}`, "em");
+  } else {
+    chosen.linkedUid = userId;
+    chosen.linkedHandle = profile.handle || "";
+    chosen.isSelf = true;
+    chosen.updatedAt = Date.now();
+    profile.primaryPlayerId = chosen.id;
+    profile.name = chosen.name;
+    profile.color = chosen.color;
+    profile.flag = chosen.flag || "";
+    profile.seed = chosen.seed || "";
+    profile.favDouble = chosen.favDouble || "";
+    profile.customCheckouts = chosen.customCheckouts || {};
+    toast(`Linked ${chosen.name} as your official profile`, "em");
+  }
+
+  saveState();
+  syncAccountNow(false);
+  closeSheet();
+  render();
+}
+
+/* ============================================================================
+   UI SHEETS (ACCOUNT, CLAIM LOCAL GUEST, LINK FRIEND)
+   ============================================================================ */
+function refreshAccountUI() {
+  if (!ui.tv.isTVMode && !getActiveMatch() && !getActiveCricket() && !ui.practice.active && !ui.bullUp) {
+    renderDefaultHeader();
+  }
+  if (accountSheetOpen && document.getElementById("account-sheet-marker")) {
+    openAccountSheet();
+  }
+}
+
+function formatSyncTime(ts) {
+  if (!ts) return "Never";
+  const sec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (sec < 10) return "Just now";
+  if (sec < 60) return `${sec}s ago`;
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min}m ago`;
+  return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+function openAccountSheet() {
+  accountSheetOpen = true;
+  const a = ui.account;
+  const onFile = isFileProtocol();
+
+  if (isSignedInAccount()) {
+    const p = a.profile || {};
+    const selfPlayer = getSelfPlayer();
+    const unlinkedGuests = state.players.filter(pl => !pl.linkedUid);
+    const linkedFriends = state.players.filter(pl => pl.linkedUid && pl.linkedUid !== a.user.uid);
+    const statusPill =
+      a.syncStatus === "syncing" ? `<span class="pill pill-am">Syncing…</span>` :
+      a.syncStatus === "synced"  ? `<span class="pill pill-em">Synced · ${formatSyncTime(a.lastSyncedAt)}</span>` :
+      a.syncStatus === "offline" ? `<span class="pill pill-am">Offline (queued)</span>` :
+      a.syncStatus === "error"   ? `<span class="pill pill-cr">Sync error</span>` :
+                                   `<span class="pill">Connected</span>`;
+
+    openSheet(`
+      <div id="account-sheet-marker"></div>
+      <div class="sheet-title">
+        <span>${uiIcon("user", 16)} Official Account</span>
+        <button class="icon-btn" onclick="accountSheetOpen=false; closeSheet()">${uiIcon("close", 15)}</button>
+      </div>
+
+      <div class="card">
+        <div class="row-between mb-1">
+          <div>
+            <div class="fw-black" style="font-size:16px;">${esc(p.name || a.user.displayName || "Player")}</div>
+            <div class="text-xs muted">${esc(a.user.email || "")}</div>
+          </div>
+          ${statusPill}
+        </div>
+        ${a.error ? `<div class="text-xs mt-1" style="color:var(--crimson-text);">${esc(a.error)}</div>` : ""}
+        <div class="divider"></div>
+        <label class="field-label">Your Handle (friends use this to link matches to you)</label>
+        <div class="row" style="gap:6px;">
+          <input class="input" id="acc-edit-handle" value="${esc(p.handle || "")}" placeholder="yourhandle" maxlength="20">
+          <button class="btn btn-sm" onclick="saveAccountHandle()">Save</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Your Player Slot</span>
+          ${selfPlayer ? `<span class="pill pill-em">Linked</span>` : `<span class="pill pill-am">Not linked</span>`}
+        </div>
+        ${selfPlayer ? `
+          <div class="order-item" style="border-left:3px solid ${selfPlayer.color}; margin-bottom:8px;">
+            <div class="row">
+              <span class="dot" style="background:${selfPlayer.color};"></span>
+              <div>
+                <div class="fw-bold text-sm">${esc(selfPlayer.name)}</div>
+                <div class="text-xs muted">@${esc(p.handle || "")} · Stats &amp; Elo synced</div>
+              </div>
+            </div>
+            <button class="btn btn-xs btn-ghost" onclick="accountSheetOpen=false; openPlayerEditor('${selfPlayer.id}')">Edit</button>
+          </div>
+          ${unlinkedGuests.length ? `<button class="btn btn-xs btn-ghost btn-block" onclick="openClaimSelfSheet()">Merge a local guest player into ${esc(selfPlayer.name)}</button>` : ""}
+        ` : `
+          <div class="text-xs muted mb-2">Pick which local player on this device is you so your past matches &amp; stats sync under your official account.</div>
+          <button class="btn btn-sm btn-primary btn-block" onclick="openClaimSelfSheet()">Link Local Player as Me</button>
+        `}
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>What Syncs Online</span>
+          <span class="pill pill-sky">${linkedFriends.length} friend${linkedFriends.length === 1 ? "" : "s"} linked</span>
+        </div>
+        <div class="text-xs muted mb-2">
+          <strong>Cloud:</strong> Profile, roster, finished X01 &amp; Cricket matches, practice history, tournaments, and matches played on friends' devices.<br>
+          <strong>Local only:</strong> In-progress matches, undo history, keypad &amp; TV preferences.
+        </div>
+        <div class="grid-2">
+          <button class="btn btn-sm btn-primary" onclick="syncAccountNow(true)" ${a.syncStatus === "syncing" ? "disabled" : ""}>${uiIcon("cloud", 14)} Sync Now</button>
+          <button class="btn btn-sm btn-danger" onclick="signOutOfficialAccount()">${uiIcon("logout", 14)} Sign Out</button>
+        </div>
+      </div>
+    `);
+    return;
+  }
+
+  // Guest view (Sign in / Create account)
+  const isSignup = a.authMode === "signup";
+  openSheet(`
+    <div id="account-sheet-marker"></div>
+    <div class="sheet-title">
+      <span>${uiIcon("user", 16)} Account &amp; Cloud Sync</span>
+      <button class="icon-btn" onclick="accountSheetOpen=false; closeSheet()">${uiIcon("close", 15)}</button>
+    </div>
+
+    <div class="card">
+      <div class="row-between mb-1">
+        <span class="fw-bold text-sm">Playing as Guest</span>
+        <span class="pill">Local Only</span>
+      </div>
+      <div class="text-xs muted">
+        No account required — everything already saves on this device. Sign in to sync finished matches, Elo, practice &amp; tournaments across devices, or let friends link matches to your profile.
+      </div>
+    </div>
+
+    ${onFile ? `
+      <div class="card" style="border-color:var(--amber-bd); background:var(--amber-bg);">
+        <div class="text-xs" style="color:var(--amber-text);">
+          <strong>Local file mode detected (file://):</strong> Firebase Sign-In requires running over HTTPS (your deployed site) or localhost. Guest mode continues to work offline.
+        </div>
+      </div>
+    ` : ""}
+
+    <div class="seg mb-2">
+      <button class="seg-btn ${!isSignup ? "active-em" : ""}" onclick="ui.account.authMode='signin'; ui.account.error=''; openAccountSheet();">Sign In</button>
+      <button class="seg-btn ${isSignup ? "active-em" : ""}" onclick="ui.account.authMode='signup'; ui.account.error=''; openAccountSheet();">Create Account</button>
+    </div>
+
+    <div class="card">
+      ${isSignup ? `
+        <div class="grid-2 mb-2">
+          <div>
+            <label class="field-label">Display Name</label>
+            <input class="input" id="acc-name" placeholder="e.g. Veight" maxlength="22">
+          </div>
+          <div>
+            <label class="field-label">Handle (@)</label>
+            <input class="input" id="acc-handle" placeholder="e.g. veight" maxlength="20">
+          </div>
+        </div>
+      ` : ""}
+      <label class="field-label">Email</label>
+      <input class="input mb-2" id="acc-email" type="email" placeholder="you@example.com" autocomplete="email">
+      <label class="field-label">Password</label>
+      <input class="input mb-2" id="acc-pass" type="password" placeholder="${isSignup ? "At least 6 characters" : "Password"}" autocomplete="${isSignup ? "new-password" : "current-password"}">
+      ${a.error ? `<div class="text-xs mb-2" style="color:var(--crimson-text);">${esc(a.error)}</div>` : ""}
+      <button class="btn btn-primary btn-block mb-2" onclick="submitEmailAuth('${isSignup ? "signup" : "signin"}')" ${a.busy ? "disabled" : ""}>
+        ${a.busy ? "Please wait…" : (isSignup ? "Create Official Account" : "Sign In with Email")}
+      </button>
+      ${!isSignup ? `<button class="btn btn-xs btn-ghost btn-block mb-2" onclick="sendAccountPasswordReset()">Forgot password?</button>` : ""}
+      <div class="divider"></div>
+      <button class="btn btn-block" onclick="signInWithGoogleAccount()" ${a.busy ? "disabled" : ""}>
+        Continue with Google
+      </button>
+    </div>
+  `);
+}
+
+function openClaimSelfSheet() {
+  if (!isSignedInAccount()) return;
+  accountSheetOpen = false;
+  const selfPlayer = getSelfPlayer();
+  const candidates = state.players.filter(p => !p.linkedUid);
+
+  openSheet(`
+    <div class="sheet-title">
+      <span>${uiIcon("link", 16)} ${selfPlayer ? "Merge Local Guest" : "Which Player Are You?"}</span>
+      <button class="icon-btn" onclick="closeSheet()">${uiIcon("close", 15)}</button>
+    </div>
+    <div class="text-xs muted mb-2">
+      ${selfPlayer
+        ? `Pick a local guest player to merge into <strong>${esc(selfPlayer.name)}</strong>. All their past matches and practice sessions will move to your official profile.`
+        : `Choose a local player on this device to link with <strong>@${esc(ui.account.profile?.handle || "")}</strong>, or create a new slot. You can skip this and do it later.`}
+    </div>
+    ${candidates.map(p => {
+      const played = state.completedMatches.filter(m => m.players.some(x => x.id === p.id)).length;
+      return `
+        <div class="order-item" style="border-left:3px solid ${p.color}; cursor:pointer;" onclick="claimLocalPlayerAsSelf('${p.id}')">
+          <div class="row">
+            <span class="dot" style="background:${p.color};"></span>
+            <div>
+              <div class="fw-bold text-sm">${esc(p.name)}</div>
+              <div class="text-xs muted num">${played} completed match${played === 1 ? "" : "es"}</div>
+            </div>
+          </div>
+          <span class="pill pill-em">${selfPlayer ? "Merge" : "That's me"}</span>
+        </div>
+      `;
+    }).join("")}
+    ${!selfPlayer ? `
+      <button class="btn btn-sm btn-primary btn-block mt-2" onclick="claimLocalPlayerAsSelf('__new__')">+ Create Fresh Player for @${esc(ui.account.profile?.handle || "me")}</button>
+    ` : ""}
+    <button class="btn btn-xs btn-ghost btn-block mt-1" onclick="closeSheet(); render();">Skip for now</button>
+  `);
+}
+
+function openLinkGuestSheet(playerId) {
+  const p = state.players.find(x => x.id === playerId);
+  if (!p) return;
+  accountSheetOpen = false;
+  const isSelf = isSignedInAccount() && p.linkedUid === ui.account.user.uid;
+
+  openSheet(`
+    <div class="sheet-title">
+      <span>${uiIcon("link", 16)} ${p.linkedUid ? "Linked Official Account" : "Link Guest to Account"}</span>
+      <button class="icon-btn" onclick="closeSheet()">${uiIcon("close", 15)}</button>
+    </div>
+    ${p.linkedUid ? `
+      <div class="card">
+        <div class="row-between mb-1">
+          <div class="row">
+            <span class="dot" style="background:${p.color};"></span>
+            <strong>${esc(p.name)}</strong>
+          </div>
+          <span class="pill ${isSelf ? "pill-em" : "pill-sky"}">${isSelf ? "YOU" : "@" + esc(p.linkedHandle || "linked")}</span>
+        </div>
+        <div class="text-xs muted mb-2">
+          ${isSelf
+            ? "This player is linked to your official account. Matches and practice sessions sync automatically."
+            : `Linked to <strong>@${esc(p.linkedHandle || "")}</strong>. Completed X01 &amp; Cricket matches played on this device will automatically sync to their official account when you are signed in.`}
+        </div>
+        <div class="grid-2">
+          <button class="btn btn-sm" onclick="refreshLinkedPlayerProfile('${p.id}')">Refresh Profile</button>
+          <button class="btn btn-sm btn-danger" onclick="unlinkPlayerFromOfficialAccount('${p.id}')">Unlink</button>
+        </div>
+      </div>
+    ` : `
+      <div class="card">
+        <div class="text-xs muted mb-2">
+          Link local guest <strong>${esc(p.name)}</strong> to an official account by their <strong>@handle</strong>. Future finished matches on this device will sync to their stats too.
+        </div>
+        <label class="field-label">Friend's Handle</label>
+        <input class="input mb-2" id="link-handle-input" placeholder="@handle" maxlength="21">
+        <label class="row text-xs muted mb-2" style="cursor:pointer;">
+          <input type="checkbox" id="link-pull-profile" checked style="accent-color:var(--accent);">
+          <span>Update name, color, flag &amp; fav double from their official profile</span>
+        </label>
+        <button class="btn btn-primary btn-block" onclick="linkPlayerToOfficialAccount('${p.id}', document.getElementById('link-handle-input').value, document.getElementById('link-pull-profile').checked)">
+          ${uiIcon("link", 14)} Connect Official Account
+        </button>
+      </div>
+    `}
+  `);
+}

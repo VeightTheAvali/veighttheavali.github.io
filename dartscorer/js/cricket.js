@@ -256,6 +256,7 @@ function finishCricketMatch(m, winnerId) {
   state.completedCricketMatches.unshift(completed);
   ui.activeCricketId = null;
   saveState();
+  if (typeof notifyMatchCompleted === "function") notifyMatchCompleted(completed, "cricket");
   broadcastTVState(makeCallout("match", "CRICKET WINNER", `${getPlayer(winnerId).name} wins`, getPlayer(winnerId).color, "rgba(44,143,88,0.35)"));
 
   const wInfo = getPlayer(winnerId);

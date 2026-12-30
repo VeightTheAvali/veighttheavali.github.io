@@ -316,6 +316,7 @@ function finishMatch(m, winnerId) {
   ui.dbdMult = 1;
   ui.tv.taleOfTape = false;
   saveState();
+  if (typeof notifyMatchCompleted === "function") notifyMatchCompleted(completed, "x01");
 
   const wInfo = getPlayer(winnerId);
   broadcastTVState(

@@ -5,7 +5,7 @@
 
 let cloudReady = null;
 
-// Start Firebase once, then sign in with no account needed.
+// Start Firebase once; reuse signed-in official account if present, otherwise sign in anonymously.
 function initCloud() {
   if (cloudReady) return cloudReady;
   cloudReady = new Promise((resolve, reject) => {
@@ -20,6 +20,8 @@ function initCloud() {
   }).then(() => {
     if (Object.values(FIREBASE_CONFIG).includes("PASTE_HERE")) throw new Error("Fill in js/firebase-config.js");
     if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+    const current = firebase.auth().currentUser;
+    if (current) return { user: current };
     return firebase.auth().signInAnonymously();
   }).then(cred => ({ db: firebase.database(), uid: cred.user.uid }));
   cloudReady.catch(() => { cloudReady = null; }); // allow retry later

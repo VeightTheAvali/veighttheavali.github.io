@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "ochepro-offline-v5";
+const CACHE_NAME = "ochepro-offline-v6";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
@@ -23,6 +23,7 @@ const PRECACHE_URLS = [
   "./js/tv-extras.js",
   "./js/firebase-config.js",
   "./js/tv-cloud.js",
+  "./js/account-cloud.js",
   "./js/match-engine.js",
   "./js/elo.js",
   "./js/cricket.js",

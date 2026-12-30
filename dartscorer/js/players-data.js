@@ -85,9 +85,9 @@ function savePlayerEditor(editId) {
   if (badRoutes.length) toast(`Route does not add up, ignored: ${badRoutes.join(", ")}`, "am");
   if (editId) {
     const p = state.players.find(x => x.id === editId);
-    if (p) { p.name = name; p.color = color; p.flag = flag; p.seed = seed; p.favDouble = favDouble; p.customCheckouts = customCheckouts; }
+    if (p) { p.name = name; p.color = color; p.flag = flag; p.seed = seed; p.favDouble = favDouble; p.customCheckouts = customCheckouts; p.updatedAt = Date.now(); }
   } else {
-    const np = { id: uid("p"), name, color, flag, seed, favDouble, customCheckouts, createdAt: Date.now() };
+    const np = { id: uid("p"), name, color, flag, seed, favDouble, customCheckouts, createdAt: Date.now(), updatedAt: Date.now() };
     state.players.push(np);
     if (ui.setup.selectedPlayers.length < 2) ui.setup.selectedPlayers.push(np.id);
   }
