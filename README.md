@@ -16,7 +16,7 @@ Personal website and web-app collection at **[www.veight.dev](https://www.veight
 - **Pack Editor & Stats:** Create, rename, and edit custom packs, import/export JSON/CSV/TSV, and view mastery statistics.
 
 ### Dart Scorer (`/dartscorer/`)
-- Offline-ready PWA darts scorer (`v2.10.0`).
+- Offline-ready PWA darts scorer (`v2.11.0`).
 - **Game Modes:** X01 (301/501/701/1001/Custom, Straight/Double/Master In & Out, Sets/Legs, Two Clear Legs, Sudden Death, Singles & Teams/Doubles), Cricket (Standard & Cut-Throat), **Pub Party Games** (**Shanghai**, **Killer**, **Halve-It**), Bull-Up, **Adaptive DartBot**, and **Ghost Mode**.
 - **Remote Live Online 1v1 Matches:** Host or join live room-code matches over Firebase with turn locking, real-time score updates, QR invites, and Global Elo rating.
 - **Input Modes & QOL:** Score Keypad, Dart-by-Dart, and interactive Canvas Dartboard with magnifier loupe, inline last-3 visit pills, rolling 5-match form badges, **Midnight / OLED Pure-Black / High-Contrast Bar** themes, haptics, quick-swap starter, quick rematch, undo winning visit, and desktop keyboard shortcuts (`?` cheatsheet).

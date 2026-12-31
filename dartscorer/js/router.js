@@ -38,11 +38,11 @@ function renderDefaultHeader() {
         <button class="btn btn-xs btn-ghost" onclick="openTVSheet()">${uiIcon("tv", 13)} TV</button>
         ${kiosk
           ? `<button class="btn btn-xs btn-amber" onclick="openUnlockKioskSheet()" title="Unlock Bar Kiosk Mode">🔒 Kiosk</button>`
-          : `<button class="btn btn-xs ${signedIn ? "" : "btn-ghost"}" style="${reqCount > 0 ? "border-color:var(--amber-bd);" : ""}" onclick="openAccountSheet()" title="${signedIn ? "Official account & cloud sync" : "Sign in (optional)"}">
-              ${signedIn
-                ? `${typeof renderAvatarDot === "function" ? renderAvatarDot(ui.account.profile, 18) : `<span class="dot" style="width:6px;height:6px;background:${syncDotColor};"></span>`}@${esc(handle || "account")}${reqCount > 0 ? ` <span class="pill pill-am" style="padding:0 5px;font-size:10px;">${reqCount}</span>` : ""}`
-                : `${uiIcon("user", 13)} Account`}
-            </button>`}
+          : signedIn
+            ? `<button class="btn btn-xs btn-ghost" style="padding:5px 7px; ${reqCount > 0 ? "border-color:var(--amber-bd);" : ""}" onclick="openAccountSheet()" title="Account Settings &amp; Sync">${uiIcon("settings", 13)}${reqCount > 0 ? ` <span class="pill pill-am" style="padding:0 4px;font-size:10px;">${reqCount}</span>` : ""}</button>
+               <button class="btn btn-xs" onclick="openPublicProfile('${esc(ui.account.user.uid)}')" title="View your public profile">${typeof renderAvatarDot === "function" ? renderAvatarDot(ui.account.profile, 18) : `<span class="dot" style="width:6px;height:6px;background:${syncDotColor};"></span>`}@${esc(handle || "account")}</button>`
+            : `<button class="btn btn-xs btn-ghost" style="padding:5px 7px;" onclick="openAppSettingsSheet()" title="App Settings">${uiIcon("settings", 13)}</button>
+               <button class="btn btn-xs btn-ghost" onclick="openAccountSheet()" title="Sign in (optional)">${uiIcon("user", 13)} Account</button>`}
       </div>
     </div>
   `;

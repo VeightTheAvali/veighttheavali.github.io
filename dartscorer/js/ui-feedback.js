@@ -3,13 +3,44 @@
 /* ============================================================================
    3. FEEDBACK: HAPTICS, TOAST, BREAK BANNER, SHEETS & CONFIRM DIALOG
    ============================================================================ */
+let __sfxCtx = null;
+function playSfx(kind = "tap") {
+  if (typeof ui === "undefined" || !ui.settings?.soundFx) return;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!__sfxCtx) __sfxCtx = new AC();
+    if (__sfxCtx.state === "suspended") __sfxCtx.resume().catch(() => {});
+    const now = __sfxCtx.currentTime;
+    const tone = (freq, dur, type = "sine", gainVal = 0.08, delay = 0) => {
+      const osc = __sfxCtx.createOscillator();
+      const g = __sfxCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now + delay);
+      g.gain.setValueAtTime(gainVal, now + delay);
+      g.gain.exponentialRampToValueAtTime(0.001, now + delay + dur);
+      osc.connect(g);
+      g.connect(__sfxCtx.destination);
+      osc.start(now + delay);
+      osc.stop(now + delay + dur);
+    };
+    if (kind === "tap") tone(520, 0.045, "triangle", 0.06);
+    else if (kind === "ok") tone(660, 0.065, "sine", 0.07);
+    else if (kind === "bust") { tone(190, 0.14, "sawtooth", 0.08); tone(140, 0.18, "sawtooth", 0.08, 0.12); }
+    else if (kind === "180" || kind === "high") { tone(523, 0.09, "triangle", 0.09, 0); tone(659, 0.09, "triangle", 0.09, 0.08); tone(784, 0.16, "triangle", 0.1, 0.16); }
+    else if (kind === "checkout") { tone(523, 0.1, "sine", 0.09, 0); tone(659, 0.1, "sine", 0.09, 0.09); tone(784, 0.1, "sine", 0.09, 0.18); tone(1046, 0.24, "sine", 0.11, 0.27); }
+  } catch (_) {}
+}
+
 function haptic(kind = "tap") {
+  playSfx(kind);
+  if (typeof ui !== "undefined" && ui.settings && ui.settings.haptics === false) return;
   if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") return;
   try {
     if (kind === "tap") navigator.vibrate(12);
     else if (kind === "ok") navigator.vibrate(20);
     else if (kind === "bust") navigator.vibrate([45, 35, 45]);
-    else if (kind === "checkout" || kind === "180") navigator.vibrate([30, 25, 65]);
+    else if (kind === "checkout" || kind === "180" || kind === "high") navigator.vibrate([30, 25, 65]);
   } catch (_) {}
 }
 
@@ -137,6 +168,80 @@ function buildQrSvg(text, cellSize = 6) {
   } catch (_) {
     return "";
   }
+}
+
+function renderAppSettingsCardHTML(refreshFn = "openAccountSheet()") {
+  const s = ui.settings || {};
+  return `
+    <div class="card">
+      <div class="card-title"><span>${uiIcon("settings", 13)} App Settings</span><span class="pill">Device</span></div>
+
+      <div class="toggle-row">
+        <div>
+          <div class="fw-bold text-sm">Confirm 3rd Dart Before Advancing</div>
+          <div class="text-xs muted">Hold visit on dart #3 in Dart/Board mode so you can review or undo</div>
+        </div>
+        <div class="switch ${s.confirmThirdDart ? "on" : ""}" onclick="updateAppSetting('confirmThirdDart', !ui.settings.confirmThirdDart); ${refreshFn}"></div>
+      </div>
+
+      <div class="toggle-row">
+        <div>
+          <div class="fw-bold text-sm">Left-Handed Scorer Layout</div>
+          <div class="text-xs muted">Mirrors OK/CLR &amp; landscape input controls for left-thumb reach</div>
+        </div>
+        <div class="switch ${s.leftHanded ? "on" : ""}" onclick="updateAppSetting('leftHanded', !ui.settings.leftHanded); ${refreshFn}"></div>
+      </div>
+
+      <div class="toggle-row">
+        <div>
+          <div class="fw-bold text-sm">Sound Effects</div>
+          <div class="text-xs muted">Subtle synth tones on dart taps, busts, 180s &amp; checkouts</div>
+        </div>
+        <div class="switch ${s.soundFx ? "on" : ""}" onclick="updateAppSetting('soundFx', !ui.settings.soundFx); if(ui.settings.soundFx) playSfx('ok'); ${refreshFn}"></div>
+      </div>
+
+      <div class="toggle-row">
+        <div>
+          <div class="fw-bold text-sm">Haptic Vibration</div>
+          <div class="text-xs muted">Tactile feedback on mobile keypad &amp; dartboard taps</div>
+        </div>
+        <div class="switch ${s.haptics !== false ? "on" : ""}" onclick="updateAppSetting('haptics', ui.settings.haptics === false); ${refreshFn}"></div>
+      </div>
+
+      <div class="toggle-row">
+        <div>
+          <div class="fw-bold text-sm">Keep Screen Awake</div>
+          <div class="text-xs muted">Prevents display sleep during active matches &amp; TV mode</div>
+        </div>
+        <div class="switch ${s.keepScreenAwake !== false ? "on" : ""}" onclick="updateAppSetting('keepScreenAwake', ui.settings.keepScreenAwake === false); ${refreshFn}"></div>
+      </div>
+
+      <div class="divider"></div>
+      <label class="field-label">Checkout &amp; Setup Hints</label>
+      <div class="seg mb-2">
+        <button class="seg-btn ${(s.coachHints || "all") === "all" ? "active-em" : ""}" onclick="updateAppSetting('coachHints', 'all'); ${refreshFn}">All</button>
+        <button class="seg-btn ${s.coachHints === "checkoutOnly" ? "active-em" : ""}" onclick="updateAppSetting('coachHints', 'checkoutOnly'); ${refreshFn}">CO Only</button>
+        <button class="seg-btn ${s.coachHints === "off" ? "active-am" : ""}" onclick="updateAppSetting('coachHints', 'off'); ${refreshFn}">Off (Purist)</button>
+      </div>
+
+      <label class="field-label">Scoreboard Size</label>
+      <div class="seg">
+        <button class="seg-btn ${s.scoreSize === "compact" ? "active-em" : ""}" onclick="updateAppSetting('scoreSize', 'compact'); ${refreshFn}">Compact</button>
+        <button class="seg-btn ${(s.scoreSize || "standard") === "standard" ? "active-em" : ""}" onclick="updateAppSetting('scoreSize', 'standard'); ${refreshFn}">Standard</button>
+        <button class="seg-btn ${s.scoreSize === "large" ? "active-am" : ""}" onclick="updateAppSetting('scoreSize', 'large'); ${refreshFn}">Large Oche</button>
+      </div>
+    </div>
+  `;
+}
+
+function openAppSettingsSheet() {
+  openSheet(`
+    <div class="sheet-title">
+      <span>${uiIcon("settings", 15)} App Settings</span>
+      <button class="icon-btn" onclick="closeSheet()">${uiIcon("close", 15)}</button>
+    </div>
+    ${renderAppSettingsCardHTML("openAppSettingsSheet()")}
+  `);
 }
 
 function openKeyboardShortcutsSheet() {

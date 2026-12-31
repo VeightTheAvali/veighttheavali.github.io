@@ -991,3 +991,28 @@
   .crk-mark.closed { font-size: 24px; }
   .crk-hit-btn { font-size: 25px; min-height: 54px; }
 }
+
+/* Left-Handed Scorer Layout */
+html[data-handed="left"] .kp-grid .kp-ok { order: 1; }
+html[data-handed="left"] .kp-grid .kp-clr { order: 3; }
+html[data-handed="left"] .kp-grid .kp-btn:nth-child(11) { order: 2; }
+html[data-handed="left"] .dbd-actions { flex-direction: row-reverse; }
+@media (min-width: 900px) and (orientation: landscape) {
+  html[data-handed="left"] .match-layout {
+    direction: rtl;
+  }
+  html[data-handed="left"] .match-layout > * {
+    direction: ltr;
+  }
+}
+
+/* Scoreboard Size Modes */
+html[data-score-size="compact"] .sb-card { padding: 6px 9px; }
+html[data-score-size="compact"] .sb-score { font-size: clamp(28px, 6vw, 40px); }
+html[data-score-size="compact"] .kp-btn { min-height: 40px; font-size: 18px; }
+
+html[data-score-size="large"] .sb-card { padding: 12px 14px; }
+html[data-score-size="large"] .sb-name { font-size: 15px; }
+html[data-score-size="large"] .sb-score { font-size: clamp(48px, 11vw, 72px); }
+html[data-score-size="large"] .kp-btn { min-height: 58px; font-size: 24px; font-weight: 800; }
+html[data-score-size="large"] .dbd-btn { min-height: 46px; font-size: 16px; }

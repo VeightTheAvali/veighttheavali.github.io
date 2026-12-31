@@ -659,6 +659,9 @@ function buildPublicProfile(profile) {
     gearWeight: profile.gearWeight || "",
     gearSetup: profile.gearSetup || "",
     bannerId: profile.bannerId || "cyan",
+    bannerColor1: profile.bannerColor1 || "",
+    bannerColor2: profile.bannerColor2 || "",
+    nameColor: profile.nameColor || "",
     avatarEmoji: profile.avatarEmoji || "",
     avatarDataUrl: profile.avatarDataUrl || "",
     hideStats: !!profile.hideStats,
@@ -1837,9 +1840,11 @@ function openAccountSheet() {
     openSheet(`
       <div id="account-sheet-marker"></div>
       <div class="sheet-title">
-        <span>${uiIcon("user", 16)} Official Account <span class="pill num" style="font-size:10px;">v${APP_VERSION}</span></span>
+        <span>${uiIcon("settings", 16)} Settings &amp; Account <span class="pill num" style="font-size:10px;">v${APP_VERSION}</span></span>
         <button class="icon-btn" onclick="accountSheetOpen=false; closeSheet()">${uiIcon("close", 15)}</button>
       </div>
+
+      ${typeof renderAppSettingsCardHTML === "function" ? renderAppSettingsCardHTML("openAccountSheet()") : ""}
 
       ${incomingReqs.length ? `
         <div class="card" style="border-color:var(--amber-bd);">
@@ -1956,9 +1961,11 @@ function openAccountSheet() {
   openSheet(`
     <div id="account-sheet-marker"></div>
     <div class="sheet-title">
-      <span>${uiIcon("user", 16)} Account &amp; Cloud Sync <span class="pill num" style="font-size:10px;">v${APP_VERSION}</span></span>
+      <span>${uiIcon("settings", 16)} Settings &amp; Account <span class="pill num" style="font-size:10px;">v${APP_VERSION}</span></span>
       <button class="icon-btn" onclick="accountSheetOpen=false; closeSheet()">${uiIcon("close", 15)}</button>
     </div>
+
+    ${typeof renderAppSettingsCardHTML === "function" ? renderAppSettingsCardHTML("openAccountSheet()") : ""}
 
     <div class="card">
       <div class="row-between mb-1">

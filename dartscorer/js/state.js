@@ -3,7 +3,7 @@
 /* ============================================================================
    1. CONSTANTS, STORAGE & INITIAL STATE
    ============================================================================ */
-const APP_VERSION = "2.10.0";
+const APP_VERSION = "2.12.0";
 const STORAGE_KEY = "ochepro_state_v4";
 const UI_PREFS_KEY = "ochepro_ui_prefs_v1";
 const ACCOUNT_META_KEY = "ochepro_account_meta_v1";
@@ -437,6 +437,18 @@ function loadUIPrefs() {
     if (typeof prefs.theme === "string" && ["default", "oled", "contrast"].includes(prefs.theme)) {
       ui.theme = prefs.theme;
     }
+    if (prefs.settings && typeof prefs.settings === "object") {
+      const st = prefs.settings;
+      ui.settings = {
+        confirmThirdDart: !!st.confirmThirdDart,
+        leftHanded: !!st.leftHanded,
+        soundFx: !!st.soundFx,
+        haptics: st.haptics !== false,
+        coachHints: ["all", "checkoutOnly", "off"].includes(st.coachHints) ? st.coachHints : "all",
+        scoreSize: ["compact", "standard", "large"].includes(st.scoreSize) ? st.scoreSize : "standard",
+        keepScreenAwake: st.keepScreenAwake !== false
+      };
+    }
     if (typeof prefs.activeMatchId === "string" && state.savedMatches.some(m => m.id === prefs.activeMatchId)) {
       ui.activeMatchId = prefs.activeMatchId;
     } else if (typeof prefs.activeCricketId === "string" && (state.savedCricketMatches || []).some(m => m.id === prefs.activeCricketId)) {
@@ -450,6 +462,7 @@ function saveUIPrefs() {
   try {
     const payload = JSON.stringify({
       theme: ui.theme || "default",
+      settings: ui.settings || null,
       activeMatchId: ui.activeMatchId || null,
       activeCricketId: ui.activeCricketId || null,
       inputMode: ui.inputMode,
@@ -505,4 +518,36 @@ function cycleAppTheme() {
   if (typeof render === "function") render();
 }
 
+if (!ui.settings) {
+  ui.settings = {
+    confirmThirdDart: false,
+    leftHanded: false,
+    soundFx: false,
+    haptics: true,
+    coachHints: "all",
+    scoreSize: "standard",
+    keepScreenAwake: true
+  };
+}
+
+function applyAppSettings() {
+  const s = ui.settings || {};
+  if (typeof document !== "undefined" && document.documentElement) {
+    if (s.leftHanded) document.documentElement.setAttribute("data-handed", "left");
+    else document.documentElement.removeAttribute("data-handed");
+    if (s.scoreSize && s.scoreSize !== "standard") document.documentElement.setAttribute("data-score-size", s.scoreSize);
+    else document.documentElement.removeAttribute("data-score-size");
+  }
+  if (typeof updateWakeLockState === "function") updateWakeLockState();
+}
+
+function updateAppSetting(key, val) {
+  if (!ui.settings) applyAppSettings();
+  ui.settings[key] = val;
+  applyAppSettings();
+  saveUIPrefs();
+  if (typeof render === "function") render();
+}
+
 applyAppTheme(ui.theme);
+applyAppSettings();

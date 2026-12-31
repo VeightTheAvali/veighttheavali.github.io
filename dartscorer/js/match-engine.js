@@ -544,9 +544,16 @@ function recordDart(dart, mode, fromBot = false) {
     }
   }
 
+  if (!isBotCall && ui.visitDarts.length >= 3) {
+    toast("Confirm or undo this 3-dart visit first", "am");
+    return;
+  }
+
   ui.visitDarts.push({ ...dart, scoredPts, doubleAttempt });
 
-  const mustEnd = isBust || isCheckout || ui.visitDarts.length >= 3;
+  const holdForConfirm = !isBotCall && !isBust && !isCheckout && ui.visitDarts.length >= 3 && !!ui.settings?.confirmThirdDart;
+  const mustEnd = isBust || isCheckout || (ui.visitDarts.length >= 3 && !holdForConfirm);
+  if (holdForConfirm) haptic("tap");
   if (mustEnd) {
     pushUndoSnapshot(m);
     const totalPts = isBust ? 0 : ui.visitDarts.reduce((s, d) => s + (d.scoredPts || 0), 0);
@@ -604,6 +611,50 @@ function recordDart(dart, mode, fromBot = false) {
     const nextIsBot = getPlayer(getActiveMatch().players[getActiveMatch().currentTurnIndex].id).isBot;
     if (nextIsBot) scheduleBotThrowIfNeeded(mustEnd ? 950 : 560);
   }
+}
+
+function confirmPendingVisit() {
+  const m = getActiveMatch();
+  if (!m || ui.visitDarts.length < 3 || isBotTurn(m)) return;
+  const p = m.players[m.currentTurnIndex];
+  const live = computeLiveState(m);
+  pushUndoSnapshot(m);
+  const totalPts = ui.visitDarts.reduce((s, d) => s + (d.scoredPts || 0), 0);
+  const coAtt = ui.visitDarts.filter(d => d.doubleAttempt).length;
+  m.visits.push({
+    id: uid("v"),
+    playerId: p.id,
+    throwerId: p.memberIds && p.memberIds.length ? p.memberIds[p.memberCursor % p.memberIds.length] : p.id,
+    setNumber: m.setNumber,
+    legNumber: m.legNumber,
+    points: totalPts,
+    dartsUsed: ui.visitDarts.length,
+    isBust: false,
+    isCheckout: false,
+    coAttempts: coAtt,
+    checkoutScore: 0,
+    inputMode: ui.inputMode,
+    darts: ui.visitDarts.map(d => ({ ...d }))
+  });
+  p.lastVisit = totalPts;
+  p.score = live.score;
+  p.startedIn = live.startedIn;
+  if (p.memberIds && p.memberIds.length > 1) {
+    p.memberCursor = (p.memberCursor + 1) % p.memberIds.length;
+  }
+  ui.visitDarts = [];
+  m.updatedAt = Date.now();
+  let callout = null;
+  if (totalPts === 180) { haptic("180"); callout = makeCallout("180", "180", `${getPlayer(p.id).name}`, "#e0b94d", "rgba(224,185,77,0.35)"); }
+  else if (totalPts >= 140) { haptic("high"); callout = makeCallout("ton140", `${totalPts}`, `${getPlayer(p.id).name}`, "#71e3ed", "rgba(113,227,237,0.35)"); }
+  else if (totalPts >= 100) { haptic("ok"); callout = makeCallout("ton", `${totalPts}`, `${getPlayer(p.id).name}`, "#9c85ff", "rgba(156,133,255,0.3)"); }
+  else haptic("ok");
+  m.currentTurnIndex = (m.currentTurnIndex + 1) % m.players.length;
+  saveState();
+  if (typeof pushOnlineMatchState === "function") pushOnlineMatchState(m);
+  broadcastTVState(callout, null, { id: uid("vf"), playerId: p.id, points: totalPts, isBust: false, isCheckout: false, ts: Date.now() });
+  render();
+  if (getActiveMatch()) scheduleBotThrowIfNeeded(850);
 }
 
 function submitCurrentVisitManual() {

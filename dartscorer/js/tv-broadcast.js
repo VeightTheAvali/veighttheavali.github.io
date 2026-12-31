@@ -44,11 +44,16 @@ function releaseWakeLock() {
 }
 
 function updateWakeLockState() {
+  if (typeof ui !== "undefined" && ui.settings && ui.settings.keepScreenAwake === false) {
+    releaseWakeLock();
+    return;
+  }
   const shouldHold =
     ui.tv.isTVMode ||
     !!getActiveMatch() ||
     !!ui.bullUp ||
     !!ui.practice.active ||
+    !!ui.partyActive ||
     (ui.tv.wireless.role === "phone" && !ui.tv.wireless.manualDisconnect && ["hosting", "connected", "connecting", "reconnecting"].includes(ui.tv.wireless.status));
   if (shouldHold) requestWakeLock();
   else releaseWakeLock();

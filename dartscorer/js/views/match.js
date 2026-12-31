@@ -31,8 +31,9 @@ function renderActiveMatch() {
     const act = idx === m.currentTurnIndex;
     const sc = act ? live.score : pl.score;
     const dl = act ? live.dartsLeft : 3;
-    const co = act && live.startedIn ? getCheckout(sc, dl, m.config.outMode, info) : null;
-    const setup = act && live.startedIn && !co ? getSetupShot(sc, dl, m.config.outMode) : null;
+    const hintsMode = ui.settings?.coachHints || "all";
+    const co = act && live.startedIn && hintsMode !== "off" ? getCheckout(sc, dl, m.config.outMode, info) : null;
+    const setup = act && live.startedIn && hintsMode === "all" && !co ? getSetupShot(sc, dl, m.config.outMode) : null;
     const st = stats[pl.id];
     const legDarts = st.legDarts + (act ? ui.visitDarts.length : 0);
     const isStarter = idx === m.legStarterIndex;
@@ -215,33 +216,51 @@ function renderKeypadZone(tz, m, live) {
 function renderDBDZone(tz) {
   const mult = ui.dbdMult;
   const pre = mult === 1 ? "S" : mult === 2 ? "D" : "T";
+  const pendingConfirm = ui.visitDarts.length >= 3;
+  const sum = ui.visitDarts.reduce((s, d) => s + (d.scoredPts ?? d.points ?? 0), 0);
   tz.innerHTML = `
     ${visitStripHTML()}
-    <div class="sdt-seg">
-      <button class="sdt-btn ${mult === 1 ? "active-s" : ""}" onclick="ui.dbdMult=1; render();">Single</button>
-      <button class="sdt-btn ${mult === 2 ? "active-d" : ""}" onclick="ui.dbdMult=2; render();">Double</button>
-      <button class="sdt-btn ${mult === 3 ? "active-t" : ""}" onclick="ui.dbdMult=3; render();">Treble</button>
-    </div>
-    <div class="dbd-grid num">
-      ${Array.from({ length: 20 }, (_, i) => i + 1).map(n => `<button class="dbd-btn" onclick="recordDart({label:'${pre}${n}',base:${n},mult:${mult},points:${n * mult}},'dbd')">${pre === "S" ? n : pre + n}</button>`).join("")}
-    </div>
-    <div class="dbd-actions">
-      <button style="color:var(--crimson-text);" onclick="recordDart({label:'MISS',base:0,mult:0,points:0},'dbd')">MISS</button>
-      <button onclick="recordDart({label:'25',base:25,mult:1,points:25},'dbd')">25</button>
-      <button style="color:var(--amber-text);" onclick="recordDart({label:'BULL',base:25,mult:2,points:50},'dbd')">BULL</button>
-      <button onclick="undoOneDart()">${uiIcon("undo", 13)} Undo</button>
-    </div>
+    ${pendingConfirm ? `
+      <div class="grid-2 mb-2">
+        <button class="btn btn-primary" style="padding:14px;" onclick="confirmPendingVisit()">✓ Confirm Visit (${sum})</button>
+        <button class="btn btn-danger" style="padding:14px;" onclick="undoOneDart()">${uiIcon("undo", 14)} Undo Dart 3</button>
+      </div>
+    ` : `
+      <div class="sdt-seg">
+        <button class="sdt-btn ${mult === 1 ? "active-s" : ""}" onclick="ui.dbdMult=1; render();">Single</button>
+        <button class="sdt-btn ${mult === 2 ? "active-d" : ""}" onclick="ui.dbdMult=2; render();">Double</button>
+        <button class="sdt-btn ${mult === 3 ? "active-t" : ""}" onclick="ui.dbdMult=3; render();">Treble</button>
+      </div>
+      <div class="dbd-grid num">
+        ${Array.from({ length: 20 }, (_, i) => i + 1).map(n => `<button class="dbd-btn" onclick="recordDart({label:'${pre}${n}',base:${n},mult:${mult},points:${n * mult}},'dbd')">${pre === "S" ? n : pre + n}</button>`).join("")}
+      </div>
+      <div class="dbd-actions">
+        <button style="color:var(--crimson-text);" onclick="recordDart({label:'MISS',base:0,mult:0,points:0},'dbd')">MISS</button>
+        <button onclick="recordDart({label:'25',base:25,mult:1,points:25},'dbd')">25</button>
+        <button style="color:var(--amber-text);" onclick="recordDart({label:'BULL',base:25,mult:2,points:50},'dbd')">BULL</button>
+        <button onclick="undoOneDart()">${uiIcon("undo", 13)} Undo</button>
+      </div>
+    `}
   `;
 }
 
 function renderBoardZone(tz, m, live) {
   const actInfo = getPlayer(m.players[m.currentTurnIndex].id);
-  const co = live.startedIn ? getCheckout(live.score, live.dartsLeft, m.config.outMode, actInfo) : null;
+  const hintsMode = ui.settings?.coachHints || "all";
+  const co = live.startedIn && hintsMode === "all" ? getCheckout(live.score, live.dartsLeft, m.config.outMode, actInfo) : null;
   const hl = co ? parseTargetHighlight(co) : null;
   const pins = ui.visitDarts.filter(d => typeof d.x === "number" && typeof d.y === "number");
+  const pendingConfirm = ui.visitDarts.length >= 3;
+  const sum = ui.visitDarts.reduce((s, d) => s + (d.scoredPts ?? d.points ?? 0), 0);
 
   tz.innerHTML = `
     ${visitStripHTML()}
+    ${pendingConfirm ? `
+      <div class="grid-2 mb-1">
+        <button class="btn btn-sm btn-primary" onclick="confirmPendingVisit()">✓ Confirm Visit (${sum})</button>
+        <button class="btn btn-sm btn-danger" onclick="undoOneDart()">${uiIcon("undo", 13)} Undo Dart 3</button>
+      </div>
+    ` : ""}
     <div class="board-wrap" id="live-board-box"></div>
     <div class="dbd-actions" style="grid-template-columns:1fr 1fr 1fr;">
       <button style="color:var(--crimson-text);" onclick="recordDart({label:'MISS',base:0,mult:0,points:0},'board')">MISS</button>
@@ -333,6 +352,7 @@ function openMatchOptionsSheet() {
     </div>
     <div class="divider"></div>
     <button class="btn btn-sm btn-ghost btn-block mb-2" onclick="cycleAppTheme(); openMatchOptionsSheet();">Display Theme: ${ui.theme === "oled" ? "⬛ OLED Pure Black" : ui.theme === "contrast" ? "☀️ High-Contrast Bar" : "🌙 Midnight"}</button>
+    <button class="btn btn-sm btn-ghost btn-block mb-2" onclick="closeSheet(); openAppSettingsSheet();">${uiIcon("settings", 14)} App Settings</button>
     <button class="btn btn-sm btn-block mb-2" onclick="closeSheet(); openTVSheet();">${uiIcon("tv", 14)} TV Display</button>
     <button class="btn btn-sm btn-ghost btn-block mb-2" onclick="closeSheet(); openKeyboardShortcutsSheet();">${uiIcon("keyboard", 14)} Keyboard Shortcuts (?)</button>
     <button class="btn btn-sm btn-primary btn-block" onclick="closeSheet();">Done</button>

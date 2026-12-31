@@ -16,11 +16,17 @@ const PROFILE_BANNER_PRESETS = [
 
 const PROFILE_AVATAR_EMOJIS = ["🎯", "🦊", "🐺", "🐉", "🦅", "⚡", "🔥", "👑", "🍀", "🎲", "💀", "🌟"];
 
-function getBannerCss(bannerId, accentColor = "#71e3ed") {
+function getBannerCss(bannerId, accentColor = "#71e3ed", c1 = "", c2 = "") {
+  const safeAcc = safeHexColor(accentColor, "#71e3ed");
+  if (bannerId === "gradient") {
+    const g1 = safeHexColor(c1, safeAcc);
+    const g2 = safeHexColor(c2, "#1b1730");
+    return `linear-gradient(135deg, ${g1}55 0%, ${g2}88 65%, #0b0e14 100%)`;
+  }
   const found = PROFILE_BANNER_PRESETS.find(b => b.id === bannerId);
   if (found) return found.css;
   if (bannerId === "custom") {
-    return `linear-gradient(135deg, ${accentColor}38 0%, #111620 68%, #0b0e14 100%)`;
+    return `linear-gradient(135deg, ${safeAcc}38 0%, #111620 68%, #0b0e14 100%)`;
   }
   return PROFILE_BANNER_PRESETS[0].css;
 }
@@ -190,6 +196,9 @@ async function openPublicProfile(targetUid) {
       gearWeight: pub.gearWeight || "",
       gearSetup: pub.gearSetup || "",
       bannerId: pub.bannerId || "cyan",
+      bannerColor1: pub.bannerColor1 ? safeHexColor(pub.bannerColor1, "") : "",
+      bannerColor2: pub.bannerColor2 ? safeHexColor(pub.bannerColor2, "") : "",
+      nameColor: pub.nameColor ? safeHexColor(pub.nameColor, "") : "",
       avatarEmoji: pub.avatarEmoji || "",
       avatarDataUrl: safeAvatarDataUrl(pub.avatarDataUrl || ""),
       hideStats: !!pub.hideStats,
@@ -237,18 +246,18 @@ async function openPublicProfile(targetUid) {
       <div class="sheet-title">
         <span>${profile.handle ? "@" + esc(profile.handle) : esc(profile.name)}</span>
         <div class="row" style="gap:5px;">
-          ${isMe ? `<button class="btn btn-xs btn-primary" onclick="openProfileEditor()">Edit Profile</button>` : ""}
+          ${isMe ? `<button class="icon-btn" onclick="openAccountSheet()" title="Account Settings &amp; Sync">${uiIcon("settings", 14)}</button><button class="btn btn-xs btn-primary" onclick="openProfileEditor()">Edit Profile</button>` : ""}
           <button class="icon-btn" onclick="closeSheet()">${uiIcon("close", 15)}</button>
         </div>
       </div>
 
-      <div class="prof-banner" style="background:${getBannerCss(profile.bannerId, profile.color)}; border-color:${profile.color}55;">
+      <div class="prof-banner" style="background:${getBannerCss(profile.bannerId, profile.color, profile.bannerColor1, profile.bannerColor2)}; border-color:${profile.color}66;">
         <div class="prof-banner-top">
           ${renderProfileAvatarHtml(profile, 66)}
           <div style="min-width:0; flex:1;">
             <div class="prof-name-row">
               ${profile.flag ? `<span style="font-size:18px;">${esc(profile.flag)}</span>` : ""}
-              <span class="prof-name">${esc(profile.name)}</span>
+              <span class="prof-name" style="${profile.nameColor ? `color:${profile.nameColor};` : ""}">${esc(profile.name)}</span>
               ${profile.pronouns ? `<span class="pill" style="font-size:10px;">${esc(profile.pronouns)}</span>` : ""}
             </div>
             ${profile.nickname ? `<div class="prof-nick" style="color:${profile.color};">“${esc(profile.nickname)}”</div>` : ""}
@@ -606,9 +615,12 @@ function pickProfileColor(c) {
   window.__editProfColor = c;
   const cc = document.getElementById("prof-ed-custom-color");
   if (cc && /^#[0-9a-f]{6}$/i.test(c)) cc.value = c;
+  const hx = document.getElementById("prof-ed-hex");
+  if (hx && /^#[0-9a-f]{6}$/i.test(c)) hx.value = c;
   document.querySelectorAll("#prof-ed-swatches .swatch").forEach(btn => {
     btn.classList.toggle("active", btn.style.backgroundColor && rgbToHex(btn.style.backgroundColor) === c.toLowerCase());
   });
+  if (typeof updateProfileColorPreview === "function") updateProfileColorPreview();
 }
 
 function openProfileEditor() {
@@ -706,17 +718,43 @@ function openProfileEditor() {
     </div>
 
     <div class="card">
-      <div class="card-title"><span>Banner &amp; Colors</span></div>
+      <div class="card-title"><span>Banner &amp; Custom Colors</span></div>
+      <div id="prof-ed-banner-preview" class="prof-banner mb-2" style="padding:10px 12px; background:${getBannerCss(p.bannerId || "cyan", p.color || "#71e3ed", p.bannerColor1, p.bannerColor2)}; border-color:${safeHexColor(p.color, "#71e3ed")}66;">
+        <div class="fw-bold" id="prof-ed-preview-name" style="font-size:15px; ${p.nameColor ? `color:${safeHexColor(p.nameColor, "#e8edf5")};` : ""}">${esc(p.name || "Player")}</div>
+        <div class="text-xs" id="prof-ed-preview-acc" style="color:${safeHexColor(p.color, "#71e3ed")};">Live profile color preview</div>
+      </div>
+
       <label class="field-label">Banner Theme</label>
-      <select class="select mb-2" id="prof-ed-banner">
+      <select class="select mb-2" id="prof-ed-banner" onchange="updateProfileColorPreview()">
         ${PROFILE_BANNER_PRESETS.map(b => `<option value="${b.id}" ${(p.bannerId || "cyan") === b.id ? "selected" : ""}>${esc(b.label)}</option>`).join("")}
         <option value="custom" ${p.bannerId === "custom" ? "selected" : ""}>Match Accent Color</option>
+        <option value="gradient" ${p.bannerId === "gradient" ? "selected" : ""}>Custom 2-Color Gradient</option>
       </select>
-      <label class="field-label">Accent Color</label>
+
+      <div id="prof-ed-grad-row" class="grid-2 mb-2" style="${p.bannerId === "gradient" ? "" : "display:none;"}">
+        <div class="row" style="gap:8px;">
+          <input type="color" class="color-input-native" id="prof-ed-b1" value="${safeHexColor(p.bannerColor1 || p.color, "#71e3ed")}" oninput="updateProfileColorPreview()">
+          <span class="text-xs muted">Banner Start</span>
+        </div>
+        <div class="row" style="gap:8px;">
+          <input type="color" class="color-input-native" id="prof-ed-b2" value="${safeHexColor(p.bannerColor2, "#9c85ff")}" oninput="updateProfileColorPreview()">
+          <span class="text-xs muted">Banner End</span>
+        </div>
+      </div>
+
+      <label class="field-label">Accent Color (Avatar ring, nickname &amp; leaderboard)</label>
       <div class="swatch-grid mb-2" id="prof-ed-swatches">
         ${PLAYER_COLORS.map(c => `<button type="button" class="swatch ${c.toLowerCase() === (p.color || "#71e3ed").toLowerCase() ? "active" : ""}" style="background:${c};" onclick="pickProfileColor('${c}')"></button>`).join("")}
-        <input type="color" class="color-input-native" id="prof-ed-custom-color" value="${p.color || "#71e3ed"}" oninput="pickProfileColor(this.value)">
+        <input type="color" class="color-input-native" id="prof-ed-custom-color" value="${safeHexColor(p.color, "#71e3ed")}" oninput="pickProfileColor(this.value)">
+        <input class="input num" id="prof-ed-hex" value="${safeHexColor(p.color, "#71e3ed")}" maxlength="7" style="width:88px; padding:5px 8px; font-size:12px;" oninput="if(/^#[0-9a-f]{6}$/i.test(this.value)) pickProfileColor(this.value);">
       </div>
+
+      <label class="field-label">Display Name Color (Optional)</label>
+      <div class="row mb-2" style="gap:8px;">
+        <input type="color" class="color-input-native" id="prof-ed-namecolor" value="${safeHexColor(p.nameColor, "#e8edf5")}" oninput="window.__editProfNameColor=this.value; updateProfileColorPreview();">
+        <button type="button" class="btn btn-xs btn-ghost" onclick="window.__editProfNameColor=''; document.getElementById('prof-ed-namecolor').value='#e8edf5'; updateProfileColorPreview();">Reset to White</button>
+      </div>
+
       <div class="toggle-row" style="padding-bottom:0;">
         <div>
           <div class="fw-bold text-sm">Hide Detailed Stats</div>
@@ -728,6 +766,25 @@ function openProfileEditor() {
 
     <button class="btn btn-primary btn-block" onclick="saveCustomizedProfile()">Save Profile</button>
   `);
+  window.__editProfNameColor = p.nameColor || "";
+}
+
+function updateProfileColorPreview() {
+  const ban = document.getElementById("prof-ed-banner")?.value || "cyan";
+  const b1 = document.getElementById("prof-ed-b1")?.value || "#71e3ed";
+  const b2 = document.getElementById("prof-ed-b2")?.value || "#9c85ff";
+  const acc = window.__editProfColor || "#71e3ed";
+  const gradRow = document.getElementById("prof-ed-grad-row");
+  if (gradRow) gradRow.style.display = ban === "gradient" ? "" : "none";
+  const prev = document.getElementById("prof-ed-banner-preview");
+  if (prev) {
+    prev.style.background = getBannerCss(ban, acc, b1, b2);
+    prev.style.borderColor = acc + "66";
+  }
+  const pn = document.getElementById("prof-ed-preview-name");
+  if (pn) pn.style.color = window.__editProfNameColor || "";
+  const pa = document.getElementById("prof-ed-preview-acc");
+  if (pa) pa.style.color = acc;
 }
 
 async function saveCustomizedProfile() {
@@ -745,6 +802,9 @@ async function saveCustomizedProfile() {
   p.favDouble = (document.getElementById("prof-ed-double")?.value || "").trim();
   p.sigCheckout = (document.getElementById("prof-ed-sigco")?.value || "").trim();
   p.bannerId = document.getElementById("prof-ed-banner")?.value || "cyan";
+  p.bannerColor1 = document.getElementById("prof-ed-b1")?.value || "";
+  p.bannerColor2 = document.getElementById("prof-ed-b2")?.value || "";
+  p.nameColor = window.__editProfNameColor || "";
   p.color = window.__editProfColor || p.color || "#71e3ed";
   p.avatarDataUrl = window.__editProfAvatarData || "";
   p.avatarEmoji = window.__editProfAvatarEmoji || "";
