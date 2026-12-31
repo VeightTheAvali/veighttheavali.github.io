@@ -544,14 +544,14 @@ function recordDart(dart, mode, fromBot = false) {
     }
   }
 
-  if (!isBotCall && ui.visitDarts.length >= 3) {
+  if (!fromBot && ui.visitDarts.length >= 3) {
     toast("Confirm or undo this 3-dart visit first", "am");
     return;
   }
 
   ui.visitDarts.push({ ...dart, scoredPts, doubleAttempt });
 
-  const holdForConfirm = !isBotCall && !isBust && !isCheckout && ui.visitDarts.length >= 3 && !!ui.settings?.confirmThirdDart;
+  const holdForConfirm = !fromBot && !isBust && !isCheckout && ui.visitDarts.length >= 3 && !!ui.settings?.confirmThirdDart;
   const mustEnd = isBust || isCheckout || (ui.visitDarts.length >= 3 && !holdForConfirm);
   if (holdForConfirm) haptic("tap");
   if (mustEnd) {
