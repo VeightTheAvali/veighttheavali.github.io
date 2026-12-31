@@ -1,0 +1,24 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "matches",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "clubId", "order": "ASCENDING" },
+        { "fieldPath": "playedAt", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": [
+    {
+      "collectionGroup": "matches",
+      "fieldPath": "liveState.actions",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "matches",
+      "fieldPath": "details.frames",
+      "indexes": []
+    }
+  ]
+}

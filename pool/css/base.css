@@ -1,0 +1,325 @@
+/* ============================================================================
+   BASE STYLES & VEIGHT.DEV COLOR SCHEME
+   Matches veight.dev, /dartscorer/, /flashcards/, and /gallery/
+   (#0b0e14 bg, #111620 surface, #e8edf5 text, #71e3ed cyan, #9c85ff violet)
+   ============================================================================ */
+
+:root {
+  color-scheme: dark;
+  --bg: #0b0e14;
+  --bg-elev: #0e121a;
+  --surface: #111620;
+  --surface-2: #161c28;
+  --surface-3: #1d2534;
+  --surface-inset: #080b10;
+  --border: #252b37;
+  --border-strong: #323a4b;
+  --text: #e8edf5;
+  --text-2: #929baa;
+  --text-3: #687181;
+
+  --accent: #71e3ed;
+  --accent-strong: #8beaf2;
+  --accent-ink: #0b0e14;
+  --accent-bg: rgba(113, 227, 237, 0.11);
+  --accent-bd: rgba(113, 227, 237, 0.45);
+  --violet: #9c85ff;
+  --violet-bg: rgba(156, 133, 255, 0.13);
+  --violet-bd: rgba(156, 133, 255, 0.42);
+  --baize-glow: rgba(113, 227, 237, 0.22);
+
+  --good: #6fc095;
+  --good-bg: rgba(111, 192, 149, 0.13);
+  --good-bd: rgba(111, 192, 149, 0.42);
+  --amber: #e0b94d;
+  --amber-text: #eccb6d;
+  --amber-bg: rgba(224, 185, 77, 0.13);
+  --amber-bd: rgba(224, 185, 77, 0.42);
+  --crimson: #e88a77;
+  --crimson-fill: #c85848;
+  --crimson-text: #f09e8d;
+  --crimson-bg: rgba(232, 138, 119, 0.14);
+  --crimson-bd: rgba(232, 138, 119, 0.42);
+  --sky: #9c85ff;
+
+  --font-ui: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Manrope", "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "DM Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --radius: 10px;
+  --radius-sm: 7px;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-t: env(safe-area-inset-top, 0px);
+}
+
+/* OLED Pure-Black Theme (matches dartscorer) */
+:root[data-theme="oled"] {
+  color-scheme: dark;
+  --bg: #000000;
+  --bg-elev: #050507;
+  --surface: #07080c;
+  --surface-2: #0f1219;
+  --surface-3: #161b26;
+  --surface-inset: #000000;
+  --border: #1e2430;
+  --border-strong: #323c4e;
+}
+
+/* High-Contrast Bar Mode (matches dartscorer) */
+:root[data-theme="contrast"] {
+  color-scheme: dark;
+  --bg: #000000;
+  --bg-elev: #06090f;
+  --surface: #0b1019;
+  --surface-2: #162030;
+  --surface-3: #223047;
+  --surface-inset: #04070c;
+  --border: #4d5d75;
+  --border-strong: #768ba8;
+  --text: #ffffff;
+  --text-2: #d4deec;
+  --text-3: #9eb0c9;
+  --accent: #5ef2ff;
+  --accent-strong: #7ef7ff;
+  --amber: #ffd24d;
+  --amber-text: #ffe17d;
+  --crimson: #ff7a6b;
+  --crimson-text: #ff9c91;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 14.5px;
+  line-height: 1.45;
+  overscroll-behavior: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: none;
+  background: none;
+  padding: 0;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.display {
+  font-family: var(--font-display);
+}
+
+/* App Shell */
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  max-width: 680px;
+  margin: 0 auto;
+  background: var(--bg);
+  position: relative;
+}
+
+#shell-header {
+  flex-shrink: 0;
+  padding: calc(10px + var(--safe-t)) 14px 10px;
+  background: var(--bg-elev);
+  border-bottom: 1px solid var(--border);
+  z-index: 20;
+}
+
+.hdr-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.brand-group {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.home-link {
+  font: 800 18px/1 var(--font-display);
+  letter-spacing: -0.9px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.home-link span {
+  color: var(--accent);
+}
+
+.brand-sep {
+  color: var(--text-3);
+  font-size: 14px;
+}
+
+.brand-sub {
+  font-weight: 700;
+  font-size: 13.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#shell-body {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 14px 14px 28px;
+  -webkit-overflow-scrolling: touch;
+}
+
+#shell-body.match-mode {
+  padding: 8px 10px calc(10px + var(--safe-b));
+  display: flex;
+  flex-direction: column;
+}
+
+/* Bottom Navigation */
+#shell-nav {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  align-items: end;
+  background: var(--bg-elev);
+  border-top: 1px solid var(--border);
+  padding: 6px 4px calc(6px + var(--safe-b));
+  z-index: 25;
+}
+
+.nav-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 4px 2px;
+  color: var(--text-3);
+  font-size: 10.5px;
+  font-weight: 600;
+  transition: color 140ms ease;
+}
+
+.nav-btn svg {
+  width: 21px;
+  height: 21px;
+}
+
+.nav-btn.active {
+  color: var(--accent);
+}
+
+.nav-btn-play {
+  margin-top: -16px;
+}
+
+.nav-play-fab {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 14px var(--baize-glow), 0 0 0 3px var(--bg-elev);
+  transition: transform 140ms ease, background 140ms ease;
+}
+
+.nav-btn-play:active .nav-play-fab {
+  transform: scale(0.93);
+}
+
+.nav-btn-play.active .nav-play-fab {
+  background: var(--accent-strong);
+}
+
+.nav-btn-play span:last-child {
+  margin-top: 2px;
+}
+
+/* Layout helpers */
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.muted {
+  color: var(--text-2);
+}
+
+.subtle {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.section-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  margin: 14px 2px 6px;
+}
+
+.section-label:first-child {
+  margin-top: 2px;
+}

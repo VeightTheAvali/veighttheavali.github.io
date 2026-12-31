@@ -1,0 +1,383 @@
+/* ============================================================================
+   SCOREBOARD STYLES — Snooker Live Board, Thumb-Zone Ball Pad, Pool & Killer
+   ============================================================================ */
+
+/* Snooker Board Container */
+.snk-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+}
+
+.snk-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 2px 4px;
+}
+
+/* Player Score Cards */
+.snk-players {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.snk-pcard {
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  position: relative;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.snk-pcard.active {
+  border-color: var(--accent);
+  background: linear-gradient(180deg, var(--accent-bg), var(--surface) 75%);
+  box-shadow: 0 0 0 1px var(--accent-bd);
+}
+
+.snk-pname {
+  font-weight: 700;
+  font-size: 13.5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.snk-pframes {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+}
+
+.snk-pscore {
+  font-family: var(--font-mono);
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.05;
+  margin: 6px 0 4px;
+  letter-spacing: -1px;
+}
+
+.snk-pmeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--text-2);
+  font-family: var(--font-mono);
+}
+
+/* Table Math Strip */
+.snk-math {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 10px;
+  text-align: center;
+}
+
+.snk-math-val {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.snk-math-lbl {
+  font-size: 10.5px;
+  color: var(--text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-weight: 700;
+}
+
+/* Snookers Required Banner */
+.snookers-banner {
+  background: linear-gradient(90deg, rgba(226, 184, 79, 0.2), rgba(228, 120, 104, 0.2));
+  border: 1px solid var(--amber-bd);
+  color: var(--amber-text);
+  border-radius: 10px;
+  padding: 7px 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: center;
+  box-shadow: 0 0 14px rgba(226, 184, 79, 0.16);
+}
+
+/* Current Break Strip */
+.snk-break-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 7px 11px;
+  min-height: 38px;
+}
+
+.snk-break-balls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.snk-break-balls::-webkit-scrollbar { display: none; }
+
+.mini-ball {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: #fff;
+  flex-shrink: 0;
+  box-shadow: inset -2px -2px 4px rgba(0, 0, 0, 0.35);
+}
+
+/* Thumb-Zone Snooker Ball Pad */
+.snk-pad-wrap {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 6px;
+}
+
+.snk-phase-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-2);
+  padding: 0 4px;
+}
+
+.snk-ball-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  justify-items: center;
+  align-items: center;
+  padding: 4px 2px;
+}
+
+.snk-ball-btn {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-weight: 800;
+  font-size: 22px;
+  color: #ffffff;
+  position: relative;
+  box-shadow:
+    inset -6px -8px 14px rgba(0, 0, 0, 0.42),
+    inset 4px 4px 10px rgba(255, 255, 255, 0.25),
+    0 4px 12px rgba(0, 0, 0, 0.35);
+  transition: transform 90ms ease, opacity 140ms ease, filter 140ms ease;
+  user-select: none;
+}
+
+.snk-ball-btn span.ball-lbl {
+  font-family: var(--font-ui);
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.9;
+  margin-top: -2px;
+}
+
+.snk-ball-btn:active:not(:disabled) {
+  transform: scale(0.91);
+}
+
+.snk-ball-btn:disabled {
+  opacity: 0.22;
+  filter: grayscale(0.45);
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* Realistic Snooker Ball Colors */
+.ball-red    { background: radial-gradient(circle at 32% 28%, #ef4444, #b91c1c 68%, #7f1d1d); }
+.ball-yellow { background: radial-gradient(circle at 32% 28%, #fde047, #eab308 68%, #a16207); color: #1c1917; }
+.ball-green  { background: radial-gradient(circle at 32% 28%, #4ade80, #16a34a 68%, #14532d); }
+.ball-brown  { background: radial-gradient(circle at 32% 28%, #b47348, #7c431f 68%, #4a240e); }
+.ball-blue   { background: radial-gradient(circle at 32% 28%, #60a5fa, #2563eb 68%, #1e3a8a); }
+.ball-pink   { background: radial-gradient(circle at 32% 28%, #f9a8d4, #ec4899 68%, #9d174d); color: #1f1219; }
+.ball-black  { background: radial-gradient(circle at 32% 28%, #52525b, #18181b 68%, #000000); border: 1.5px solid #475569; }
+
+.snk-ball-btn.ball-yellow span.ball-lbl,
+.snk-ball-btn.ball-pink span.ball-lbl {
+  color: rgba(0, 0, 0, 0.72);
+}
+
+.snk-controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.2fr;
+  gap: 8px;
+}
+
+.snk-controls-sub {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+/* Quick Pool Logger Cards */
+.mode-hero-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.mode-tile {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 15px 13px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color 140ms ease, transform 100ms ease, background 140ms ease;
+}
+
+.mode-tile:hover {
+  border-color: var(--accent-bd);
+  background: var(--surface-2);
+}
+
+.mode-tile:active {
+  transform: scale(0.98);
+}
+
+.mode-tile-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-weight: 800;
+  font-size: 15px;
+}
+
+.mode-tile-title {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.mode-tile-desc {
+  font-size: 12px;
+  color: var(--text-2);
+  line-height: 1.35;
+}
+
+/* Choice Chips */
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  padding: 7px 11px;
+  border-radius: 99px;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  transition: all 120ms ease;
+}
+
+.chip.active {
+  background: var(--accent-bg);
+  border-color: var(--accent-bd);
+  color: var(--accent);
+}
+
+/* Killer / Cutthroat Cards */
+.killer-player-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 13px;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+}
+
+.killer-player-card.active {
+  border-color: var(--accent);
+  background: linear-gradient(90deg, var(--accent-bg), var(--surface) 60%);
+}
+
+.killer-player-card.eliminated {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+.hearts {
+  display: flex;
+  gap: 3px;
+  font-size: 15px;
+}
+
+/* Tournament Bracket */
+.bracket-match {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.bracket-slot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 11px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.bracket-slot + .bracket-slot {
+  border-top: 1px solid var(--border);
+}
+
+.bracket-slot.winner {
+  background: var(--accent-bg);
+  color: var(--accent);
+}

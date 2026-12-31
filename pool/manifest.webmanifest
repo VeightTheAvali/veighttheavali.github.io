@@ -1,0 +1,26 @@
+{
+  "name": "Pool & Snooker Tracker — Veight",
+  "short_name": "Pool & Snooker",
+  "description": "Offline-ready billiards tracker for 8-Ball, 9-Ball, live Snooker scoreboard, Killer, club Elo & H2H rivalries.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0e14",
+  "theme_color": "#0b0e14",
+  "categories": ["sports", "games", "utilities"],
+  "icons": [
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
