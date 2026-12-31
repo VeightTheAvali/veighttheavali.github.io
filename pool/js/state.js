@@ -32,7 +32,6 @@ function genInviteCode(len = 6) {
 function createDefaultLocalClub() {
   const clubId = "local_default";
   const m1 = genId("mem");
-  const m2 = genId("mem");
   const now = Date.now();
   return {
     id: clubId,
@@ -49,22 +48,12 @@ function createDefaultLocalClub() {
       [m1]: {
         id: m1,
         uid: null,
-        displayName: "Player 1",
+        displayName: "Me",
         avatarUrl: "",
         isGuest: true,
+        isPlaceholder: true,
         claimCode: genInviteCode(6),
         role: "admin",
-        stats: createEmptyAllStats(),
-        updatedAt: now
-      },
-      [m2]: {
-        id: m2,
-        uid: null,
-        displayName: "Player 2",
-        avatarUrl: "",
-        isGuest: true,
-        claimCode: genInviteCode(6),
-        role: "member",
         stats: createEmptyAllStats(),
         updatedAt: now
       }
@@ -261,6 +250,164 @@ function addGuestMember(displayName) {
   saveLocalState();
   if (typeof syncClubMemberToCloud === "function") syncClubMemberToCloud(club, member);
   return member;
+}
+
+function getMemberMatchCount(memberId, club) {
+  const c = club || getActiveClub();
+  return (c.matches || []).filter(m => (m.playerIds || []).includes(memberId)).length;
+}
+
+function getSignedInMember(club) {
+  const c = club || getActiveClub();
+  const uid = appState.cloud.user?.uid;
+  if (!uid) return null;
+  return Object.values(c.members || {}).find(m => m.uid === uid) || null;
+}
+
+/* Auto-links the signed-in user into the active club and cleans up untouched
+   dummy placeholders ("Player 1", "Player 2", "Me") with 0 matches. */
+function reconcileSignedInUserInClub(user, club) {
+  if (!user) return;
+  const c = club || getActiveClub();
+  if (!c) return;
+
+  const dummyNames = new Set(["Player 1", "Player 2", "Me"]);
+  const existingLinked = Object.values(c.members || {}).find(m => m.uid === user.uid);
+
+  // Remove untouched dummy guests that have 0 matches
+  for (const m of Object.values(c.members || {})) {
+    if (m.isGuest && (m.isPlaceholder || dummyNames.has(m.displayName)) && getMemberMatchCount(m.id, c) === 0) {
+      delete c.members[m.id];
+    }
+  }
+
+  if (existingLinked) {
+    // Keep display name/avatar fresh if still blank
+    if (!existingLinked.avatarUrl && user.photoURL) existingLinked.avatarUrl = user.photoURL;
+    appState.ui.profileMemberId = existingLinked.id;
+  } else if (c.isLocal) {
+    const id = "u_" + user.uid.slice(0, 14);
+    c.members[id] = {
+      id,
+      uid: user.uid,
+      displayName: (user.displayName || "Player").slice(0, 28),
+      avatarUrl: user.photoURL || "",
+      isGuest: false,
+      role: "admin",
+      stats: createEmptyAllStats(),
+      updatedAt: Date.now()
+    };
+    appState.ui.profileMemberId = id;
+  }
+
+  saveLocalState();
+}
+
+function deleteMemberById(memberId) {
+  const club = getActiveClub();
+  const m = club.members[memberId];
+  if (!m) return false;
+  const name = m.displayName;
+  const matchCount = getMemberMatchCount(memberId, club);
+
+  delete club.members[memberId];
+  if (matchCount > 0) {
+    club.matches = (club.matches || []).filter(mat => !(mat.playerIds || []).includes(memberId));
+  }
+  if (appState.ui.profileMemberId === memberId) appState.ui.profileMemberId = null;
+  if (appState.ui.h2hPlayerA === memberId) appState.ui.h2hPlayerA = null;
+  if (appState.ui.h2hPlayerB === memberId) appState.ui.h2hPlayerB = null;
+
+  club.auditLog.unshift({
+    id: genId("aud"),
+    at: Date.now(),
+    action: "delete_member",
+    by: appState.cloud.user?.displayName || "Local",
+    summary: `Removed player ${name}${matchCount > 0 ? ` (${matchCount} match${matchCount === 1 ? "" : "es"} removed)` : ""}`
+  });
+
+  recalculateClub(club);
+  if (typeof deleteClubMemberFromCloud === "function") {
+    deleteClubMemberFromCloud(club, memberId);
+  }
+  return true;
+}
+
+/* 1-tap claim of a guest profile by the currently signed-in user.
+   If the user already has a linked slot in this club, merges the guest's
+   historical matches into their slot and deletes the duplicate guest. */
+async function claimGuestDirectly(guestId) {
+  const user = appState.cloud.user;
+  if (!user) {
+    showToast("Sign in first to claim a guest profile.");
+    openAccountSheet();
+    return false;
+  }
+  const club = getActiveClub();
+  const guest = club.members[guestId];
+  if (!guest || !guest.isGuest) {
+    showToast("This profile is already linked.");
+    return false;
+  }
+
+  const existingMe = getSignedInMember(club);
+  if (existingMe && existingMe.id !== guest.id) {
+    // Reassign all matches from guest.id -> existingMe.id
+    for (const mat of (club.matches || [])) {
+      if (!(mat.playerIds || []).includes(guest.id)) continue;
+      // Skip self-play matches if guest played against existingMe
+      if (mat.playerIds.includes(existingMe.id)) continue;
+      mat.playerIds = mat.playerIds.map(pid => pid === guest.id ? existingMe.id : pid);
+      if (mat.winnerId === guest.id) mat.winnerId = existingMe.id;
+      if (mat.score && guest.id in mat.score) {
+        mat.score[existingMe.id] = mat.score[guest.id];
+        delete mat.score[guest.id];
+      }
+      if (mat.eloDelta && guest.id in mat.eloDelta) {
+        mat.eloDelta[existingMe.id] = mat.eloDelta[guest.id];
+        delete mat.eloDelta[guest.id];
+      }
+      for (const f of (mat.details?.frames || [])) {
+        if (f.winnerId === guest.id) f.winnerId = existingMe.id;
+        if (f.breakerId === guest.id) f.breakerId = existingMe.id;
+        if (f.snookerComebackWinnerId === guest.id) f.snookerComebackWinnerId = existingMe.id;
+        for (const mapKey of ["points", "highBreaks", "breaks", "foulsConceded"]) {
+          if (f[mapKey] && guest.id in f[mapKey]) {
+            f[mapKey][existingMe.id] = f[mapKey][guest.id];
+            delete f[mapKey][guest.id];
+          }
+        }
+      }
+      if (typeof syncCompletedMatchTransaction === "function") {
+        syncCompletedMatchTransaction(club, mat);
+      }
+    }
+    delete club.members[guest.id];
+    if (typeof deleteClubMemberFromCloud === "function") {
+      await deleteClubMemberFromCloud(club, guest.id);
+    }
+    recalculateClub(club);
+    if (typeof syncClubMemberToCloud === "function") {
+      await syncClubMemberToCloud(club, club.members[existingMe.id]);
+    }
+    appState.ui.profileMemberId = existingMe.id;
+    showToast(`Merged "${guest.displayName}" into your profile!`);
+    return true;
+  }
+
+  // Otherwise claim the guest slot directly
+  guest.uid = user.uid;
+  guest.isGuest = false;
+  guest.isPlaceholder = false;
+  guest.avatarUrl = user.photoURL || guest.avatarUrl || "";
+  guest.updatedAt = Date.now();
+  appState.ui.profileMemberId = guest.id;
+  saveLocalState();
+  if (typeof syncClubMemberToCloud === "function") {
+    await syncClubMemberToCloud(club, guest);
+  }
+  showToast(`Claimed "${guest.displayName}"! All stats are now linked to you.`);
+  return true;
 }
 
 function renameMember(memberId, newName) {

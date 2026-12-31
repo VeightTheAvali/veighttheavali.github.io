@@ -101,10 +101,17 @@ function renderLeaderboardTab() {
             : `<span class="pill pill-accent">Cloud</span>`}
         </div>
         <div class="row" style="gap:6px;">
-          <button class="btn btn-xs" onclick="openClubSwitcherSheet()">Switch Club</button>
-          <button class="btn btn-xs btn-primary" onclick="openAddGuestSheet()">+ Player</button>
+          <button class="btn btn-xs" onclick="openClubSwitcherSheet()">Clubs</button>
+          <button class="btn btn-xs" onclick="openClubRosterSheet()">Roster</button>
+          <button class="btn btn-xs btn-primary" onclick="openAddGuestSheet()">+ Friend</button>
         </div>
       </div>
+      ${club.isLocal && appState.cloud.user ? `
+        <div class="row-between" style="padding:7px 9px; margin-bottom:8px; border-radius:8px; background:var(--accent-bg); border:1px solid var(--accent-bd);">
+          <span style="font-size:12px;">This club is local-only.</span>
+          <button class="btn btn-xs btn-primary" onclick="upgradeLocalClubToCloud('${esc(club.id)}').then(c => { if(c) render(); })">Upload to Cloud</button>
+        </div>
+      ` : ""}
       <div class="row-between" style="gap:8px;">
         <div class="row" style="gap:6px;">
           <button class="chip ${!appState.ui.lbRankedOnly ? "active" : ""}" style="padding:4px 10px; font-size:11.5px;" onclick="setLeaderboardRankedOnly(false)">All Players</button>

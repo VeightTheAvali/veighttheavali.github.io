@@ -135,7 +135,15 @@ function openClubSwitcherSheet() {
       `).join("")}
     </div>
 
-    ${!active.isLocal ? `
+    ${active.isLocal && appState.cloud.user ? `
+      <div class="card card-accent" style="margin-bottom:14px;">
+        <strong style="font-size:13.5px; display:block; margin-bottom:4px;">Make "${esc(active.name)}" a Shared Cloud Club</strong>
+        <p class="subtle" style="margin:0 0 10px;">Upload your players &amp; matches to Firestore so friends can join with a QR code and watch live Snooker.</p>
+        <button class="btn btn-sm btn-primary btn-block" onclick="upgradeLocalClubToCloud('${esc(active.id)}').then(c => { if(c){ openClubSwitcherSheet(); render(); } })">
+          Upload to Cloud &amp; Get Invite Code
+        </button>
+      </div>
+    ` : !active.isLocal ? `
       <div class="card card-accent" style="text-align:center; margin-bottom:14px;">
         <div class="subtle">Invite Friends to <strong>${esc(active.name)}</strong></div>
         <div class="mono" style="font-size:22px; font-weight:800; letter-spacing:2px; margin:4px 0 8px;">${esc(active.inviteCode)}</div>
@@ -237,12 +245,24 @@ function handleDeepLinks() {
   const params = new URLSearchParams(window.location.search);
   const liveId = params.get("live");
   const clubCode = params.get("club");
+  const claimCode = params.get("claim");
   if (liveId) {
     setTimeout(() => startSpectatingMatch(liveId), 800);
   } else if (clubCode) {
+    setTimeout(async () => {
+      if (appState.cloud.user) {
+        const joined = await joinClubByInviteCode(clubCode);
+        if (joined && claimCode) {
+          setTimeout(() => claimGuestProfileByCode(claimCode).then(() => render()), 900);
+        }
+      } else {
+        showToast(`Sign in to join club ${clubCode.toUpperCase()}${claimCode ? " & claim your profile" : ""}`);
+      }
+    }, 900);
+  } else if (claimCode) {
     setTimeout(() => {
-      if (appState.cloud.user) joinClubByInviteCode(clubCode);
-      else showToast(`Sign in to join club ${clubCode.toUpperCase()}`);
+      if (appState.cloud.user) claimGuestProfileByCode(claimCode).then(() => render());
+      else showToast(`Sign in to claim guest code ${claimCode.toUpperCase()}`);
     }, 900);
   }
 }

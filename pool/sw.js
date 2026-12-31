@@ -1,4 +1,4 @@
-const POOL_CACHE = "veight-pool-v2";
+const POOL_CACHE = "veight-pool-v3";
 const CORE_ASSETS = [
   "./",
   "./index.html",

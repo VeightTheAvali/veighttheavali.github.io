@@ -85,10 +85,19 @@ function renderProfileTab() {
         </div>
       </div>
 
-      ${mem.isGuest && mem.claimCode ? `
-        <div class="row-between" style="margin-top:10px; padding-top:10px; border-top:1px solid var(--border);">
-          <span class="subtle">Guest Claim Code: <strong class="mono" style="color:var(--text);">${esc(mem.claimCode)}</strong></span>
-          <button class="btn btn-xs" onclick="copyText('${esc(mem.claimCode)}', 'Claim code copied!')">Copy Code</button>
+      ${mem.isGuest ? `
+        <div class="col" style="margin-top:10px; padding-top:10px; border-top:1px solid var(--border); gap:8px;">
+          <div class="row-between" style="flex-wrap:wrap; gap:6px;">
+            <span class="subtle">Guest · Code <strong class="mono" style="color:var(--text);">${esc(mem.claimCode || "—")}</strong></span>
+            <div class="row" style="gap:6px;">
+              ${appState.cloud.user
+                ? `<button class="btn btn-xs btn-primary" onclick="claimGuestDirectly('${esc(mem.id)}').then(ok => { if(ok) render(); })">This is me (Claim)</button>`
+                : ""}
+              ${!club.isLocal && mem.claimCode
+                ? `<button class="btn btn-xs" onclick="copyGuestClaimLink('${esc(mem.claimCode)}')">Share Claim Link</button>`
+                : `<button class="btn btn-xs" onclick="copyText('${esc(mem.claimCode || "")}', 'Claim code copied!')">Copy Code</button>`}
+            </div>
+          </div>
         </div>
       ` : ""}
     </div>
@@ -148,25 +157,99 @@ function renderProfileTab() {
         <div class="subtle">${members.length} player${members.length === 1 ? "" : "s"} in ${esc(club.name)}</div>
       </div>
       <div class="row" style="gap:6px;">
-        <button class="btn btn-xs" onclick="openClaimGuestSheet()">Claim Guest</button>
-        <button class="btn btn-xs btn-primary" onclick="openAddGuestSheet()">+ Guest</button>
+        <button class="btn btn-xs" onclick="openClubRosterSheet()">Manage Roster</button>
+        <button class="btn btn-xs btn-primary" onclick="openAddGuestSheet()">+ Friend</button>
       </div>
     </div>
   `;
 }
 
+function copyGuestClaimLink(claimCode) {
+  const club = getActiveClub();
+  const url = `${window.location.origin}${window.location.pathname}?club=${encodeURIComponent(club.inviteCode || "")}&claim=${encodeURIComponent(claimCode)}`;
+  copyText(url, "1-tap guest claim link copied!");
+}
+
+function openClubRosterSheet() {
+  const club = getActiveClub();
+  const members = getClubMembersList(club);
+  const myUid = appState.cloud.user?.uid;
+
+  openSheet(`Club Roster (${members.length})`, `
+    <div class="col" style="margin-bottom:14px;">
+      ${members.map(m => {
+        const isMe = myUid && m.uid === myUid;
+        const mCount = getMemberMatchCount(m.id, club);
+        return `
+          <div class="card card-tight row-between" style="gap:8px;">
+            <div class="row" style="min-width:0;">
+              ${renderAvatar(m, "avatar-sm")}
+              <div style="min-width:0;">
+                <div style="font-weight:700; font-size:13.5px; display:flex; align-items:center; gap:5px;">
+                  <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(m.displayName)}</span>
+                  ${isMe ? `<span class="pill pill-accent" style="font-size:9.5px; padding:1px 5px;">You</span>` : ""}
+                  ${m.isGuest ? `<span class="pill" style="font-size:9.5px; padding:1px 5px;">Guest</span>` : ""}
+                </div>
+                <div class="subtle mono">${mCount} match${mCount === 1 ? "" : "es"}</div>
+              </div>
+            </div>
+            <div class="row" style="gap:5px; flex-shrink:0;">
+              ${m.isGuest && myUid ? `<button class="btn btn-xs btn-primary" onclick="claimGuestDirectly('${esc(m.id)}').then(ok => { if(ok){ openClubRosterSheet(); render(); } })">Claim</button>` : ""}
+              <button class="btn btn-xs" onclick="openEditMemberSheet('${esc(m.id)}')">Edit</button>
+              ${!isMe ? `<button class="btn btn-xs btn-danger" onclick="confirmDeleteMember('${esc(m.id)}')" title="Remove player">✕</button>` : ""}
+            </div>
+          </div>
+        `;
+      }).join("")}
+    </div>
+    <div class="grid-2">
+      <button class="btn btn-primary" onclick="openAddGuestSheet()">+ Add Friend / Guest</button>
+      <button class="btn" onclick="openClaimGuestSheet()">Enter Claim Code</button>
+    </div>
+  `);
+}
+
+function confirmDeleteMember(memberId) {
+  const m = getMemberById(memberId);
+  if (!m) return;
+  const count = getMemberMatchCount(memberId);
+  const msg = count > 0
+    ? `${m.displayName} has ${count} recorded match${count === 1 ? "" : "es"}. Removing them will delete those matches and recalculate club Elo.`
+    : `Remove ${m.displayName} from this club? They have no matches recorded.`;
+
+  openConfirm(`Remove ${m.displayName}?`, msg, "Remove Player", () => {
+    deleteMemberById(memberId);
+    closeSheet();
+    showToast(`Removed ${m.displayName}`);
+    render();
+  }, true);
+}
+
 function openEditMemberSheet(memberId) {
   const m = getMemberById(memberId);
   if (!m) return;
+  const isMe = appState.cloud.user && m.uid === appState.cloud.user.uid;
   openSheet("Edit Player", `
     <div class="field" style="margin-bottom:12px;">
       <label>Display Name</label>
       <input id="edit-mem-name" class="input" value="${esc(m.displayName)}" maxlength="28">
     </div>
-    <button class="btn btn-primary btn-block" onclick="
-      const val = document.getElementById('edit-mem-name').value;
-      if (renameMember('${esc(m.id)}', val)) { closeSheet(); showToast('Player renamed'); render(); }
-    ">Save Name</button>
+    <div class="col">
+      <button class="btn btn-primary btn-block" onclick="
+        const val = document.getElementById('edit-mem-name').value;
+        if (renameMember('${esc(m.id)}', val)) { closeSheet(); showToast('Player renamed'); render(); }
+      ">Save Name</button>
+      ${m.isGuest && appState.cloud.user ? `
+        <button class="btn btn-block" onclick="claimGuestDirectly('${esc(m.id)}').then(ok => { if(ok){ closeSheet(); render(); } })">
+          This is me — Link to My Account
+        </button>
+      ` : ""}
+      ${!isMe ? `
+        <button class="btn btn-danger btn-block" onclick="confirmDeleteMember('${esc(m.id)}')">
+          Delete Player from Club
+        </button>
+      ` : ""}
+    </div>
   `);
 }
 

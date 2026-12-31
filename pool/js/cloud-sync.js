@@ -142,6 +142,7 @@ async function ensureUserDocAndLoadClubs(user) {
       appState.activeClubId = clubIds[0];
     }
 
+    reconcileSignedInUserInClub(appState.cloud.user, getActiveClub());
     saveLocalState();
     attachActiveClubListeners();
     appState.cloud.syncStatus = "synced";
@@ -431,18 +432,79 @@ async function claimGuestProfileByCode(claimCode) {
     showToast("Invalid guest claim code.");
     return false;
   }
-  if (!appState.cloud.user) {
-    showToast("Sign in first to claim a guest profile.");
-    return false;
+  return await claimGuestDirectly(guest.id);
+}
+
+/* Upload a local offline club to Cloud Firestore in 1 tap */
+async function upgradeLocalClubToCloud(localClubId) {
+  if (!_fbDb || !appState.cloud.user) {
+    showToast("Sign in first to upload your club to the cloud.");
+    return null;
   }
-  guest.uid = appState.cloud.user.uid;
-  guest.isGuest = false;
-  guest.avatarUrl = appState.cloud.user.photoURL || guest.avatarUrl || "";
-  guest.updatedAt = Date.now();
-  saveLocalState();
-  await syncClubMemberToCloud(club, guest);
-  showToast(`Claimed "${guest.displayName}"! All historical stats preserved.`);
-  return true;
+  const src = appState.clubs[localClubId || appState.activeClubId];
+  if (!src || !src.isLocal) return src;
+
+  try {
+    const user = appState.cloud.user;
+    reconcileSignedInUserInClub(user, src);
+    const clubRef = _fbDb.collection("clubs").doc();
+    const newId = clubRef.id;
+    const inviteCode = src.inviteCode || genInviteCode(6);
+    const now = Date.now();
+
+    const clubDoc = {
+      name: src.name || "My Pool Club",
+      inviteCode,
+      createdBy: user.uid,
+      activeSeason: src.activeSeason || getCurrentSeason(),
+      defaultRules: src.defaultRules || { pool: "wpa_8ball", snookerReds: 15 },
+      createdAt: now
+    };
+    await clubRef.set(clubDoc);
+
+    for (const mem of Object.values(src.members || {})) {
+      await clubRef.collection("members").doc(mem.id).set(mem, { merge: true });
+    }
+    for (const mat of (src.matches || [])) {
+      const mCopy = { ...mat, clubId: newId };
+      await _fbDb.collection("matches").doc(mCopy.id).set(mCopy, { merge: true });
+    }
+    for (const [pairId, h] of Object.entries(src.h2h || {})) {
+      await clubRef.collection("h2h").doc(pairId).set(h, { merge: true });
+    }
+
+    await _fbDb.collection("users").doc(user.uid).set({
+      clubIds: firebase.firestore.FieldValue.arrayUnion(newId)
+    }, { merge: true });
+
+    const upgraded = {
+      ...src,
+      id: newId,
+      inviteCode,
+      isLocal: false,
+      createdBy: user.uid,
+      matches: (src.matches || []).map(m => ({ ...m, clubId: newId }))
+    };
+    delete appState.clubs[src.id];
+    appState.clubs[newId] = upgraded;
+    appState.activeClubId = newId;
+    saveLocalState();
+    attachActiveClubListeners();
+    showToast(`Uploaded "${upgraded.name}" to Cloud! Invite code: ${inviteCode}`);
+    return upgraded;
+  } catch (err) {
+    showToast("Cloud upload failed: " + err.message);
+    return null;
+  }
+}
+
+async function deleteClubMemberFromCloud(club, memberId) {
+  if (!_fbDb || !appState.cloud.user || !club || club.isLocal) return;
+  try {
+    await _fbDb.collection("clubs").doc(club.id).collection("members").doc(memberId).delete();
+  } catch (err) {
+    console.warn("Member cloud delete failed:", err);
+  }
 }
 
 /* Cloud Writes */
