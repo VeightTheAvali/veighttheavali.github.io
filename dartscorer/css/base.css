@@ -230,6 +230,23 @@ input, textarea {
   z-index: 30;
 }
 
+@media (max-width: 500px) {
+  #shell-header {
+    padding: calc(7px + var(--safe-t)) 8px 7px;
+  }
+  .hdr-row .brand-sep,
+  .hdr-row .brand-sub,
+  .hdr-lbl-sm {
+    display: none;
+  }
+  .hdr-actions {
+    gap: 4px !important;
+  }
+  .hdr-actions .btn-xs {
+    padding: 5px 7px;
+  }
+}
+
 .hdr-row {
   width: 100%;
   display: flex;

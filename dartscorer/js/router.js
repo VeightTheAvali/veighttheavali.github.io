@@ -32,16 +32,16 @@ function renderDefaultHeader() {
           ? `<span class="home-link" style="cursor:default;">${venue ? esc(venue.name.slice(0, 18)) : `Veight<span>.</span>`}</span><span class="brand-sep" aria-hidden="true">/</span><span class="brand-sub">Bar Mode</span>`
           : `<a class="home-link" href="../index.html" aria-label="Back to Veight main page">Veight<span>.</span></a><span class="brand-sep" aria-hidden="true">/</span><span class="brand-sub">Darts</span>`}
       </div>
-      <div class="row" style="gap:6px;">
-        ${!kiosk && ui.installPrompt ? `<button class="btn btn-xs btn-primary" onclick="triggerAppInstall()">${uiIcon("download", 13)} Install</button>` : ""}
+      <div class="row hdr-actions" style="gap:6px; flex-shrink:0;">
+        ${!kiosk && ui.installPrompt ? `<button class="btn btn-xs btn-primary" onclick="triggerAppInstall()" title="Install App">${uiIcon("download", 13)}<span class="hdr-lbl-sm"> Install</span></button>` : ""}
         ${isDesktop ? `<button class="btn btn-xs btn-ghost" onclick="openKeyboardShortcutsSheet()" title="Keyboard Shortcuts (?)" style="padding:5px 7px;">${uiIcon("keyboard", 13)}</button>` : ""}
-        <button class="btn btn-xs btn-ghost" onclick="openVenueSheet()" title="Pub / Venue Mode">${venue ? `<span class="dot" style="width:6px;height:6px;background:var(--amber);"></span> ${esc(venue.name.slice(0, 12))}` : "Venue"}</button>
-        <button class="btn btn-xs btn-ghost" onclick="openTVSheet()">${uiIcon("tv", 13)} TV</button>
+        <button class="btn btn-xs btn-ghost" onclick="openVenueSheet()" title="Pub / Venue Mode">${venue ? `<span class="dot" style="width:6px;height:6px;background:var(--amber);"></span> ${esc(venue.name.slice(0, 10))}` : "Venue"}</button>
+        <button class="btn btn-xs btn-ghost" onclick="openTVSheet()" title="TV Display">${uiIcon("tv", 13)}<span class="hdr-lbl-sm"> TV</span></button>
         ${kiosk
           ? `<button class="btn btn-xs btn-amber" onclick="openUnlockKioskSheet()" title="Unlock Bar Kiosk Mode">🔒 Kiosk</button>`
           : signedIn
             ? `<button class="btn btn-xs btn-ghost" style="padding:5px 7px; ${reqCount > 0 ? "border-color:var(--amber-bd);" : ""}" onclick="openAccountSheet()" title="Account Settings &amp; Sync">${uiIcon("settings", 13)}${reqCount > 0 ? ` <span class="pill pill-am" style="padding:0 4px;font-size:10px;">${reqCount}</span>` : ""}</button>
-               <button class="btn btn-xs" onclick="openPublicProfile('${esc(ui.account.user.uid)}')" title="View your public profile">${typeof renderAvatarDot === "function" ? renderAvatarDot(ui.account.profile, 18) : `<span class="dot" style="width:6px;height:6px;background:${syncDotColor};"></span>`}@${esc(handle || "account")}</button>`
+               <button class="btn btn-xs" onclick="openPublicProfile('${esc(ui.account.user.uid)}')" title="View your public profile">${typeof renderAvatarDot === "function" ? renderAvatarDot(ui.account.profile, 18) : `<span class="dot" style="width:6px;height:6px;background:${syncDotColor};"></span>`}@${esc((handle || "account").slice(0, 12))}</button>`
             : `<button class="btn btn-xs btn-ghost" style="padding:5px 7px;" onclick="openAppSettingsSheet()" title="App Settings">${uiIcon("settings", 13)}</button>
                <button class="btn btn-xs btn-ghost" onclick="openAccountSheet()" title="Sign in (optional)">${uiIcon("user", 13)} Account</button>`}
       </div>
