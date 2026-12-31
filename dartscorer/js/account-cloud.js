@@ -154,6 +154,43 @@ function savePendingGlobalEloQueue(list) {
   } catch (_) {}
 }
 
+const CLOUD_DEVICE_ID = "dev_" + Math.random().toString(36).slice(2, 10);
+let accountLiveSyncUnsub = null;
+
+function stopLiveSyncListener() {
+  if (accountLiveSyncUnsub) {
+    try { accountLiveSyncUnsub(); } catch (_) {}
+    accountLiveSyncUnsub = null;
+  }
+}
+
+function startLiveSyncListener(db, uid) {
+  stopLiveSyncListener();
+  const ref = db.ref(`users/${uid}/syncData`);
+  const handler = (snap) => {
+    const raw = snap.val();
+    if (typeof raw !== "string" || !raw) return;
+    try {
+      const cloudObj = JSON.parse(raw);
+      if (!cloudObj || cloudObj.deviceId === CLOUD_DEVICE_ID) return;
+      const prevActiveId = ui.activeMatchId;
+      mergeLocalAndCloudState(cloudObj);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      if (prevActiveId && !state.savedMatches.some(m => m.id === prevActiveId)) {
+        const done = state.completedMatches.find(m => m.id === prevActiveId);
+        ui.activeMatchId = null;
+        ui.visitDarts = [];
+        ui.keypadBuf = "";
+        if (done) toast(`Match finished on another device — ${getPlayer(done.winnerId).name} wins!`, "em");
+        else toast("Match ended on another device", "am");
+      }
+      if (!ui.tv.isTVMode) render();
+    } catch (_) {}
+  };
+  ref.on("value", handler);
+  accountLiveSyncUnsub = () => ref.off("value", handler);
+}
+
 function stopGlobalEloListener() {
   if (accountGlobalEloUnsub) {
     try { accountGlobalEloUnsub(); } catch (_) {}
@@ -604,13 +641,50 @@ function mergeLocalAndCloudState(cloudData) {
   const mergedPractice = mergeById(
     state.practiceHistory,
     cloudData.practiceHistory,
-    h => h.ts || 0
-  ).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    h => h.completedAt || h.ts || 0
+  ).sort((a, b) => (b.completedAt || b.ts || 0) - (a.completedAt || a.ts || 0));
+
+  const mergedDeleted = Array.from(new Set([
+    ...(Array.isArray(state.deletedLiveMatchIds) ? state.deletedLiveMatchIds : []),
+    ...(Array.isArray(cloudData.deletedLiveMatchIds) ? cloudData.deletedLiveMatchIds : [])
+  ])).slice(-40);
+  const doneOrDeleted = new Set([
+    ...mergedX01.map(m => m.id),
+    ...mergedCricket.map(m => m.id),
+    ...mergedDeleted
+  ]);
+
+  const localSavedMap = new Map((state.savedMatches || []).map(m => [m.id, m]));
+  const mergedSavedX01 = mergeById(
+    state.savedMatches,
+    cloudData.savedMatches,
+    m => m.updatedAt || m.createdAt || 0
+  )
+    .filter(m => !doneOrDeleted.has(m.id))
+    .map(m => {
+      const loc = localSavedMap.get(m.id);
+      if (loc && (loc.updatedAt || 0) >= (m.updatedAt || 0) && Array.isArray(loc.undoStack)) {
+        return { ...m, undoStack: loc.undoStack };
+      }
+      return { ...m, undoStack: Array.isArray(m.undoStack) ? m.undoStack : [] };
+    })
+    .sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+
+  const mergedSavedCricket = mergeById(
+    state.savedCricketMatches,
+    cloudData.savedCricketMatches,
+    m => m.updatedAt || m.createdAt || 0
+  )
+    .filter(m => !doneOrDeleted.has(m.id))
+    .sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
 
   state.players = mergedPlayers.length ? mergedPlayers : defaultState().players;
   state.archivedPlayers = mergedArchived;
   state.completedMatches = mergedX01;
   state.completedCricketMatches = mergedCricket;
+  state.savedMatches = mergedSavedX01;
+  state.savedCricketMatches = mergedSavedCricket;
+  state.deletedLiveMatchIds = mergedDeleted;
   state.tournaments = mergedTourneys;
   state.practiceHistory = mergedPractice;
 
@@ -624,10 +698,14 @@ function mergeLocalAndCloudState(cloudData) {
 
 function buildCloudSyncPayload() {
   return {
-    version: 1,
+    version: 2,
+    deviceId: CLOUD_DEVICE_ID,
     updatedAt: Date.now(),
     players: state.players || [],
     archivedPlayers: state.archivedPlayers || [],
+    savedMatches: (state.savedMatches || []).map(m => ({ ...m, undoStack: [] })),
+    savedCricketMatches: (state.savedCricketMatches || []).map(m => ({ ...m, undoStack: [] })),
+    deletedLiveMatchIds: (state.deletedLiveMatchIds || []).slice(-30),
     completedMatches: state.completedMatches || [],
     completedCricketMatches: state.completedCricketMatches || [],
     tournaments: state.tournaments || [],
@@ -1526,6 +1604,7 @@ async function onSignedInUser(fbUser) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     await ensureMyGlobalEloProfile(db, profile).catch(() => {});
     startGlobalEloListener(db);
+    startLiveSyncListener(db, uid);
     startInboxListener(db, uid);
     startLinkRequestListeners(db, uid);
     await syncAccountNow(false);
@@ -1574,6 +1653,7 @@ function initAccountSystem() {
       if (fbUser && !fbUser.isAnonymous) {
         onSignedInUser(fbUser);
       } else {
+        stopLiveSyncListener();
         stopInboxListener();
         stopLinkRequestListeners();
         ui.account.user = null;
@@ -1684,6 +1764,7 @@ async function sendAccountPasswordReset() {
 async function signOutOfficialAccount() {
   try {
     const { auth } = await ensureFirebaseApp();
+    stopLiveSyncListener();
     stopInboxListener();
     stopLinkRequestListeners();
     clearTimeout(accountSyncTimer);

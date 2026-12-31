@@ -326,6 +326,8 @@ function confirmAbandonActiveMatch() {
       cancelBotThrow();
       if (typeof stopOnlineMatchListener === "function") stopOnlineMatchListener();
       state.savedMatches = state.savedMatches.filter(x => x.id !== m.id);
+      if (!Array.isArray(state.deletedLiveMatchIds)) state.deletedLiveMatchIds = [];
+      state.deletedLiveMatchIds.push(m.id);
       ui.activeMatchId = null;
       ui.visitDarts = [];
       ui.keypadBuf = "";

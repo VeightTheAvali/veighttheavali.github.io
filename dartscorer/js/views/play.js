@@ -12,16 +12,17 @@ function renderPlayTab() {
 
   const savedHTML = totalSaved ? `
     <div class="card">
-      <div class="card-title"><span>Saved Matches (${totalSaved})</span></div>
+      <div class="card-title"><span>Live &amp; Saved Matches (${totalSaved})</span></div>
       <div class="card-grid-2">
         ${state.savedMatches.map(m => {
           const names = m.players.map(p => esc(getPlayer(p.id).name)).join(" vs ");
           const scoreLine = m.players.map(p => `${m.config.setsTarget > 1 ? p.setsWon + "S " : ""}${p.legsWon}L (${p.score})`).join(" · ");
           const outLbl = m.config.outMode === "straight" ? "SO" : m.config.outMode === "master" ? "MO" : "DO";
+          const isLiveNow = (Date.now() - (m.updatedAt || m.createdAt || 0)) < 10 * 60 * 1000;
           return `
             <div class="order-item">
               <div style="min-width:0;flex:1;">
-                <div class="fw-bold text-sm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${names}</div>
+                <div class="fw-bold text-sm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${isLiveNow ? `<span class="pill pill-em" style="padding:0 5px;font-size:10px;margin-right:4px;">● LIVE</span>` : ""}${names}</div>
                 <div class="text-xs muted num">${m.config.startScore} ${outLbl} · ${scoreLine}</div>
               </div>
               <div class="row" style="gap:5px;flex-shrink:0;">
@@ -467,6 +468,8 @@ function confirmDeleteSavedMatch(id) {
     danger: true,
     onConfirm: () => {
       state.savedMatches = state.savedMatches.filter(m => m.id !== id);
+      if (!Array.isArray(state.deletedLiveMatchIds)) state.deletedLiveMatchIds = [];
+      state.deletedLiveMatchIds.push(id);
       if (ui.activeMatchId === id) ui.activeMatchId = null;
       saveState();
       render();
