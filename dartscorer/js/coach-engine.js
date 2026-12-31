@@ -325,3 +325,39 @@ function computePlayerBadges(playerId) {
     { id: "clutch",     icon: "🧊", name: "Ice Cold",         desc: "60%+ deciding-leg win rate (3+ played)", unlocked: clutch.decidersPlayed >= 3 && clutch.deciderPct >= 60 }
   ];
 }
+
+function computeRollingForm(playerId, limit = 5) {
+  if (!playerId || String(playerId).startsWith("bot_") || String(playerId).startsWith("ghost::")) return null;
+  const all = (state.completedMatches || [])
+    .filter(m => Array.isArray(m.players) && m.players.length >= 2 && m.players.some(p => p.id === playerId));
+  if (!all.length) return null;
+
+  let carPts = 0, carDts = 0;
+  all.forEach(m => {
+    const st = computeMatchStats(m)[playerId];
+    if (st) { carPts += st.pts || 0; carDts += st.dts || 0; }
+  });
+  const careerAvg = carDts ? (carPts / carDts) * 3 : 0;
+
+  const recent = all.slice(0, limit);
+  let recPts = 0, recDts = 0;
+  const results = recent.slice().reverse().map(m => {
+    const st = computeMatchStats(m)[playerId];
+    if (st) { recPts += st.pts || 0; recDts += st.dts || 0; }
+    return m.winnerId === playerId ? "W" : "L";
+  });
+  const recentAvg = recDts ? (recPts / recDts) * 3 : 0;
+  const deltaAvg = all.length > limit ? recentAvg - careerAvg : 0;
+
+  return { results, recentAvg, careerAvg, deltaAvg, total: all.length };
+}
+
+function renderRollingFormHTML(playerId, limit = 5) {
+  const f = computeRollingForm(playerId, limit);
+  if (!f || !f.results.length) return "";
+  const dots = f.results.map(r => `<span class="form-dot ${r === "W" ? "w" : "l"}">${r}</span>`).join("");
+  const deltaBit = Math.abs(f.deltaAvg) >= 0.3
+    ? `<span class="text-xs num fw-bold" style="margin-left:4px; color:${f.deltaAvg > 0 ? "#5ee6a8" : "var(--crimson-text)"};">${f.deltaAvg > 0 ? "↑ +" : "↓ "}${f.deltaAvg.toFixed(1)}</span>`
+    : "";
+  return `<span class="form-strip" title="Last ${f.results.length} matches · Recent 3DA ${f.recentAvg.toFixed(1)} vs Career ${f.careerAvg.toFixed(1)}">${dots}${deltaBit}</span>`;
+}

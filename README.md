@@ -16,10 +16,10 @@ Personal website and web-app collection at **[www.veight.dev](https://www.veight
 - **Pack Editor & Stats:** Create, rename, and edit custom packs, import/export JSON/CSV/TSV, and view mastery statistics.
 
 ### Dart Scorer (`/dartscorer/`)
-- Offline-ready PWA darts scorer (`v2.8.0`).
-- **Game Modes:** X01 (301/501/701/1001/Custom, Straight/Double/Master In & Out, Sets/Legs, Two Clear Legs, Sudden Death, Singles & Teams/Doubles), Cricket (Standard & Cut-Throat), Bull-Up, **Adaptive DartBot**, and **Ghost Mode** (play against past match recordings).
+- Offline-ready PWA darts scorer (`v2.10.0`).
+- **Game Modes:** X01 (301/501/701/1001/Custom, Straight/Double/Master In & Out, Sets/Legs, Two Clear Legs, Sudden Death, Singles & Teams/Doubles), Cricket (Standard & Cut-Throat), **Pub Party Games** (**Shanghai**, **Killer**, **Halve-It**), Bull-Up, **Adaptive DartBot**, and **Ghost Mode**.
 - **Remote Live Online 1v1 Matches:** Host or join live room-code matches over Firebase with turn locking, real-time score updates, QR invites, and Global Elo rating.
-- **Input Modes & QOL:** Score Keypad, Dart-by-Dart, and interactive Canvas Dartboard with magnifier loupe, haptics, quick-swap starter, quick rematch, undo winning visit, and desktop keyboard shortcuts (`?` cheatsheet).
+- **Input Modes & QOL:** Score Keypad, Dart-by-Dart, and interactive Canvas Dartboard with magnifier loupe, inline last-3 visit pills, rolling 5-match form badges, **Midnight / OLED Pure-Black / High-Contrast Bar** themes, haptics, quick-swap starter, quick rematch, undo winning visit, and desktop keyboard shortcuts (`?` cheatsheet).
 - **Stats, Coach & Replay:**
   - **PDC-Style Leg Worm & Match Replay Graph:** Interactive visit-by-visit score-drop chart with 170 finish zone, 180/ton/bust/checkout markers, and leg breakdown.
   - **Checkout Weakness Coach & Clutch Analytics:** Identifies worst doubles/finishes, 1-tap personalized weakness drills, deciding-leg & pressure metrics, and unlockable career badges & streaks.

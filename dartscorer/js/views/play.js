@@ -7,6 +7,7 @@ function renderPlayTab() {
   const savedCrk = state.savedCricketMatches || [];
   const totalSaved = state.savedMatches.length + savedCrk.length;
   const isCricket = s.gameMode === "cricket";
+  const isParty = s.gameMode === "party";
   const isTeams = s.playFormat === "teams";
 
   const savedHTML = totalSaved ? `
@@ -97,10 +98,25 @@ function renderPlayTab() {
         <div class="card">
           <div class="card-title"><span>Game Mode</span></div>
           <div class="seg mb-2">
-            <button class="seg-btn ${!isCricket ? "active-em" : ""}" onclick="ui.setup.gameMode='x01'; render();">X01</button>
+            <button class="seg-btn ${!isCricket && !isParty ? "active-em" : ""}" onclick="ui.setup.gameMode='x01'; render();">X01</button>
             <button class="seg-btn ${isCricket ? "active-am" : ""}" onclick="ui.setup.gameMode='cricket'; render();">Cricket</button>
+            <button class="seg-btn ${isParty ? "active-am" : ""}" onclick="ui.setup.gameMode='party'; render();">Party</button>
           </div>
-          ${isCricket ? `
+          ${isParty ? `
+            <label class="field-label">Pub Party Game</label>
+            <div class="seg mb-2">
+              <button class="seg-btn ${(s.partyType || "shanghai") === "shanghai" ? "active-em" : ""}" onclick="ui.setup.partyType='shanghai'; render();">Shanghai</button>
+              <button class="seg-btn ${s.partyType === "killer" ? "active-am" : ""}" onclick="ui.setup.partyType='killer'; render();">Killer</button>
+              <button class="seg-btn ${s.partyType === "halveit" ? "active-am" : ""}" onclick="ui.setup.partyType='halveit'; render();">Halve-It</button>
+            </div>
+            <div class="text-xs muted">${(s.partyType || "shanghai") === "shanghai" ? "Rounds 1–20: score on the round number. Hit Single + Double + Treble in 1 visit for an instant SHANGHAI win!" : s.partyType === "killer" ? "3–8 players: each gets a random number. Build 3 lives to become a Killer, then eliminate opponents!" : "9-round gauntlet (15–20, Double, Treble, Bull). Miss all 3 darts and your score HALVES!"}</div>
+            ${(s.partyType || "shanghai") === "shanghai" ? `
+              <div class="seg mt-2">
+                <button class="seg-btn ${(s.shanghaiRounds || 20) === 7 ? "active-em" : ""}" onclick="ui.setup.shanghaiRounds=7; render();">Quick (1–7)</button>
+                <button class="seg-btn ${(s.shanghaiRounds || 20) === 20 ? "active-em" : ""}" onclick="ui.setup.shanghaiRounds=20; render();">Full (1–20)</button>
+              </div>
+            ` : ""}
+          ` : isCricket ? `
             <label class="field-label">Cricket Rules</label>
             <div class="seg">
               <button class="seg-btn ${s.cricketVariant === "standard" ? "active-em" : ""}" onclick="ui.setup.cricketVariant='standard'; render();">Standard</button>
@@ -139,9 +155,17 @@ function renderPlayTab() {
             </div>
             ${s.selectedPlayers.map((pid, idx) => {
               const p = getPlayer(pid);
+              const formHtml = typeof renderRollingFormHTML === "function" ? renderRollingFormHTML(pid, 5) : "";
               return `
                 <div class="order-item">
-                  <div class="row"><span class="pill num">${idx + 1}</span><span class="dot" style="background:${p.color};"></span><span class="fw-bold">${esc(p.name)}</span></div>
+                  <div class="row" style="min-width:0;">
+                    <span class="pill num">${idx + 1}</span>
+                    ${typeof renderAvatarDot === "function" ? renderAvatarDot(p, 22) : `<span class="dot" style="background:${p.color};"></span>`}
+                    <div style="min-width:0;">
+                      <div class="fw-bold">${esc(p.name)}</div>
+                      ${formHtml ? `<div style="margin-top:2px;">${formHtml}</div>` : ""}
+                    </div>
+                  </div>
                   <div class="row" style="gap:4px;">
                     <button class="icon-btn" style="width:28px;height:28px;font-size:12px;" ${idx === 0 ? "disabled" : ""} onclick="moveSetupPlayer(${idx}, -1)">▲</button>
                     <button class="icon-btn" style="width:28px;height:28px;font-size:12px;" ${idx === s.selectedPlayers.length - 1 ? "disabled" : ""} onclick="moveSetupPlayer(${idx}, 1)">▼</button>
@@ -388,6 +412,13 @@ function handleStartMatch(withBullUp) {
       if (!pids.length && state.players[0]) pids.push(state.players[0].id);
       pids.push(botId);
     }
+  }
+
+  if (ui.setup.gameMode === "party") {
+    if (typeof startPartyGame === "function") {
+      startPartyGame(ui.setup.partyType || "shanghai", pids, { maxRounds: ui.setup.shanghaiRounds || 20 });
+    }
+    return;
   }
 
   if (ui.setup.gameMode === "cricket") {

@@ -111,6 +111,7 @@ function renderPlayersTab() {
                 <div style="min-width:0;">
                   <div class="fw-bold" style="font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${p.seed ? `<span class="pill num" style="padding:1px 5px;margin-right:4px;">S${esc(p.seed)}</span>` : ""}${p.flag ? `<span style="margin-right:4px;">${esc(p.flag)}</span>` : ""}${esc(p.name)}${linkBadge}</div>
                   <div class="text-xs muted num">${played} matches · ${wins} wins${p.favDouble ? " · Fav " + esc(p.favDouble) : ""}${customCount ? ` · ${customCount} CO` : ""}</div>
+                  ${typeof renderRollingFormHTML === "function" && played > 0 ? `<div class="mt-1">${renderRollingFormHTML(p.id, 5)}</div>` : ""}
                 </div>
               </div>
               <div class="row" style="gap:5px; flex-shrink:0;">

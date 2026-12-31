@@ -44,6 +44,17 @@ function renderActiveMatch() {
         ${Array.from({ length: targetLegs }, (_, i) => `<span class="leg-pip ${i < pl.legsWon ? "won" : ""}"></span>`).join("")}
       </div>` : "";
 
+    const last3 = (m.visits || [])
+      .filter(v => v.playerId === pl.id && v.setNumber === m.setNumber && v.legNumber === m.legNumber)
+      .slice(-3);
+    const recentStripHTML = last3.length ? `
+      <div class="sb-recent-strip" title="Last 3 visits in this leg">
+        ${last3.map(v => {
+          const cls = v.isBust ? "bust" : v.points === 180 ? "max" : v.points >= 100 ? "ton" : "";
+          return `<span class="sb-recent-pill ${cls}">${v.isBust ? "BUST" : v.points}</span>`;
+        }).join("")}
+      </div>` : "";
+
     return `
       <div class="sb-card ${act ? "active" : ""}" style="--p-accent:${info.color};" onclick="openLiveStatsSheet('${pl.id}')">
         <div class="sb-head">
@@ -67,6 +78,7 @@ function renderActiveMatch() {
           <div class="co-slot">
             ${co ? `<span class="co-pill num">${co.split(" ").join(" · ")}</span>` : setup ? `<span class="pill pill-sky num" title="Setup shot">${setup.darts.join(" ")} → ${setup.leave}</span>` : `<span class="last-pill num">Last: ${pl.lastVisit !== null ? pl.lastVisit : "—"}</span>`}
           </div>
+          ${recentStripHTML}
         </div>
         <div class="sb-sub num">
           <span>Avg <strong>${st.avg3.toFixed(1)}</strong></span>
@@ -320,6 +332,7 @@ function openMatchOptionsSheet() {
       <div class="switch ${m.config.alternateThrow ? "on" : ""}" onclick="getActiveMatch().config.alternateThrow=!getActiveMatch().config.alternateThrow; saveState(); openMatchOptionsSheet();"></div>
     </div>
     <div class="divider"></div>
+    <button class="btn btn-sm btn-ghost btn-block mb-2" onclick="cycleAppTheme(); openMatchOptionsSheet();">Display Theme: ${ui.theme === "oled" ? "⬛ OLED Pure Black" : ui.theme === "contrast" ? "☀️ High-Contrast Bar" : "🌙 Midnight"}</button>
     <button class="btn btn-sm btn-block mb-2" onclick="closeSheet(); openTVSheet();">${uiIcon("tv", 14)} TV Display</button>
     <button class="btn btn-sm btn-ghost btn-block mb-2" onclick="closeSheet(); openKeyboardShortcutsSheet();">${uiIcon("keyboard", 14)} Keyboard Shortcuts (?)</button>
     <button class="btn btn-sm btn-primary btn-block" onclick="closeSheet();">Done</button>

@@ -3,7 +3,7 @@
 /* ============================================================================
    1. CONSTANTS, STORAGE & INITIAL STATE
    ============================================================================ */
-const APP_VERSION = "2.9.0";
+const APP_VERSION = "2.10.0";
 const STORAGE_KEY = "ochepro_state_v4";
 const UI_PREFS_KEY = "ochepro_ui_prefs_v1";
 const ACCOUNT_META_KEY = "ochepro_account_meta_v1";
@@ -434,6 +434,9 @@ function loadUIPrefs() {
         accent: typeof prefs.tvBranding.accent === "string" ? prefs.tvBranding.accent : ""
       };
     }
+    if (typeof prefs.theme === "string" && ["default", "oled", "contrast"].includes(prefs.theme)) {
+      ui.theme = prefs.theme;
+    }
     if (typeof prefs.activeMatchId === "string" && state.savedMatches.some(m => m.id === prefs.activeMatchId)) {
       ui.activeMatchId = prefs.activeMatchId;
     } else if (typeof prefs.activeCricketId === "string" && (state.savedCricketMatches || []).some(m => m.id === prefs.activeCricketId)) {
@@ -446,6 +449,7 @@ function saveUIPrefs() {
   if (ui.tv.isTVMode) return;
   try {
     const payload = JSON.stringify({
+      theme: ui.theme || "default",
       activeMatchId: ui.activeMatchId || null,
       activeCricketId: ui.activeCricketId || null,
       inputMode: ui.inputMode,
@@ -481,3 +485,24 @@ function saveUIPrefs() {
 }
 
 loadUIPrefs();
+
+function applyAppTheme(mode) {
+  const t = ["default", "oled", "contrast"].includes(mode) ? mode : (ui.theme || "default");
+  ui.theme = t;
+  if (typeof document !== "undefined" && document.documentElement) {
+    if (t === "default") document.documentElement.removeAttribute("data-theme");
+    else document.documentElement.setAttribute("data-theme", t);
+  }
+}
+
+function cycleAppTheme() {
+  const order = ["default", "oled", "contrast"];
+  const labels = { default: "Midnight Theme", oled: "OLED Pure Black", contrast: "High-Contrast Bar Mode" };
+  const next = order[(order.indexOf(ui.theme || "default") + 1) % order.length];
+  applyAppTheme(next);
+  saveUIPrefs();
+  if (typeof toast === "function") toast(labels[next], "em");
+  if (typeof render === "function") render();
+}
+
+applyAppTheme(ui.theme);

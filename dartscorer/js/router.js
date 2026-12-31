@@ -32,6 +32,7 @@ function renderDefaultHeader() {
       </div>
       <div class="row" style="gap:6px;">
         ${!kiosk && ui.installPrompt ? `<button class="btn btn-xs btn-primary" onclick="triggerAppInstall()">${uiIcon("download", 13)} Install</button>` : ""}
+        <button class="btn btn-xs btn-ghost" onclick="cycleAppTheme()" title="Theme: ${ui.theme === "oled" ? "OLED Black" : ui.theme === "contrast" ? "High-Contrast Bar" : "Midnight"}" style="padding:5px 7px;">${ui.theme === "oled" ? "⬛" : ui.theme === "contrast" ? "☀️" : "🌙"}</button>
         <button class="btn btn-xs btn-ghost" onclick="openKeyboardShortcutsSheet()" title="Keyboard Shortcuts (?)" style="padding:5px 7px;">${uiIcon("keyboard", 13)}</button>
         <button class="btn btn-xs btn-ghost" onclick="openVenueSheet()" title="Pub / Venue Mode">${venue ? `<span class="dot" style="width:6px;height:6px;background:var(--amber);"></span> ${esc(venue.name.slice(0, 12))}` : "Venue"}</button>
         <button class="btn btn-xs btn-ghost" onclick="openTVSheet()">${uiIcon("tv", 13)} TV</button>
@@ -57,7 +58,7 @@ function render() {
 
   const nav = document.getElementById("shell-nav");
   const body = document.getElementById("shell-body");
-  const inSession = !!getActiveMatch() || !!getActiveCricket() || !!ui.practice.active || !!ui.bullUp;
+  const inSession = !!getActiveMatch() || !!getActiveCricket() || !!ui.practice.active || !!ui.bullUp || !!ui.partyActive;
 
   nav.classList.toggle("hidden", inSession);
   body.classList.toggle("match-mode", inSession);
@@ -71,6 +72,7 @@ function render() {
   if (ui.bullUp) { broadcastTVState(); renderBullUp(); updateWakeLockState(); return; }
   if (getActiveMatch()) { broadcastTVState(); renderActiveMatch(); updateWakeLockState(); return; }
   if (getActiveCricket()) { renderActiveCricket(); updateWakeLockState(); return; }
+  if (ui.partyActive && typeof renderActivePartyGame === "function") { renderActivePartyGame(); updateWakeLockState(); return; }
   if (ui.practice.active) { renderActivePractice(); updateWakeLockState(); return; }
 
   updateWakeLockState();

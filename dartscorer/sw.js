@@ -1,6 +1,6 @@
 "use strict";
 
-const APP_VERSION = "2.9.0";
+const APP_VERSION = "2.10.0";
 const CACHE_NAME = "ochepro-offline-v" + APP_VERSION;
 const PRECACHE_URLS = [
   "./",
@@ -31,6 +31,7 @@ const PRECACHE_URLS = [
   "./js/match-engine.js",
   "./js/elo.js",
   "./js/cricket.js",
+  "./js/party-games.js",
   "./js/bull-up.js",
   "./js/practice-engine.js",
   "./js/tournaments.js",
