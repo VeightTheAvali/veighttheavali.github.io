@@ -1921,7 +1921,7 @@ function openAccountSheet() {
     openSheet(`
       <div id="account-sheet-marker"></div>
       <div class="sheet-title">
-        <span>${uiIcon("settings", 16)} Settings &amp; Account <span class="pill num" style="font-size:10px;">v${APP_VERSION}</span></span>
+        <span>${uiIcon("settings", 16)} Settings &amp; Account</span>
         <button class="icon-btn" onclick="accountSheetOpen=false; closeSheet()">${uiIcon("close", 15)}</button>
       </div>
 
@@ -2033,6 +2033,7 @@ function openAccountSheet() {
           </div>
         ` : ""}
       </div>
+      <div class="text-xs muted num" style="text-align:center; padding:8px 0 2px;">Veight Darts · v${APP_VERSION}</div>
     `);
     return;
   }
@@ -2042,7 +2043,7 @@ function openAccountSheet() {
   openSheet(`
     <div id="account-sheet-marker"></div>
     <div class="sheet-title">
-      <span>${uiIcon("settings", 16)} Settings &amp; Account <span class="pill num" style="font-size:10px;">v${APP_VERSION}</span></span>
+      <span>${uiIcon("settings", 16)} Settings &amp; Account</span>
       <button class="icon-btn" onclick="accountSheetOpen=false; closeSheet()">${uiIcon("close", 15)}</button>
     </div>
 
@@ -2098,6 +2099,7 @@ function openAccountSheet() {
         Continue with Google
       </button>
     </form>
+    <div class="text-xs muted num" style="text-align:center; padding:8px 0 2px;">Veight Darts · v${APP_VERSION}</div>
   `);
 }
 

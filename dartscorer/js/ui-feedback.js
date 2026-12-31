@@ -248,6 +248,7 @@ function openAppSettingsSheet() {
       <button class="icon-btn" onclick="closeSheet()">${uiIcon("close", 15)}</button>
     </div>
     ${renderAppSettingsCardHTML("openAppSettingsSheet()")}
+    <div class="text-xs muted num" style="text-align:center; padding:8px 0 2px;">Veight Darts · v${APP_VERSION}</div>
   `);
 }
 
