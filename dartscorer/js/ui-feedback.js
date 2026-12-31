@@ -217,6 +217,13 @@ function renderAppSettingsCardHTML(refreshFn = "openAccountSheet()") {
       </div>
 
       <div class="divider"></div>
+      <label class="field-label">Display Theme</label>
+      <div class="seg mb-2">
+        <button class="seg-btn ${(ui.theme || "default") === "default" ? "active-em" : ""}" onclick="applyAppTheme('default'); saveUIPrefs(); render(); ${refreshFn}">🌙 Midnight</button>
+        <button class="seg-btn ${ui.theme === "oled" ? "active-em" : ""}" onclick="applyAppTheme('oled'); saveUIPrefs(); render(); ${refreshFn}">⬛ OLED</button>
+        <button class="seg-btn ${ui.theme === "contrast" ? "active-am" : ""}" onclick="applyAppTheme('contrast'); saveUIPrefs(); render(); ${refreshFn}">☀️ Bar</button>
+      </div>
+
       <label class="field-label">Checkout &amp; Setup Hints</label>
       <div class="seg mb-2">
         <button class="seg-btn ${(s.coachHints || "all") === "all" ? "active-em" : ""}" onclick="updateAppSetting('coachHints', 'all'); ${refreshFn}">All</button>

@@ -351,10 +351,9 @@ function openMatchOptionsSheet() {
       <div class="switch ${m.config.alternateThrow ? "on" : ""}" onclick="getActiveMatch().config.alternateThrow=!getActiveMatch().config.alternateThrow; saveState(); openMatchOptionsSheet();"></div>
     </div>
     <div class="divider"></div>
-    <button class="btn btn-sm btn-ghost btn-block mb-2" onclick="cycleAppTheme(); openMatchOptionsSheet();">Display Theme: ${ui.theme === "oled" ? "⬛ OLED Pure Black" : ui.theme === "contrast" ? "☀️ High-Contrast Bar" : "🌙 Midnight"}</button>
-    <button class="btn btn-sm btn-ghost btn-block mb-2" onclick="closeSheet(); openAppSettingsSheet();">${uiIcon("settings", 14)} App Settings</button>
+    <button class="btn btn-sm btn-ghost btn-block mb-2" onclick="closeSheet(); openAppSettingsSheet();">${uiIcon("settings", 14)} App Settings &amp; Theme</button>
     <button class="btn btn-sm btn-block mb-2" onclick="closeSheet(); openTVSheet();">${uiIcon("tv", 14)} TV Display</button>
-    <button class="btn btn-sm btn-ghost btn-block mb-2" onclick="closeSheet(); openKeyboardShortcutsSheet();">${uiIcon("keyboard", 14)} Keyboard Shortcuts (?)</button>
+    ${typeof window !== "undefined" && window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches ? `<button class="btn btn-sm btn-ghost btn-block mb-2" onclick="closeSheet(); openKeyboardShortcutsSheet();">${uiIcon("keyboard", 14)} Keyboard Shortcuts (?)</button>` : ""}
     <button class="btn btn-sm btn-primary btn-block" onclick="closeSheet();">Done</button>
   `);
 }
