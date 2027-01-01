@@ -1,6 +1,6 @@
 "use strict";
 
-const APP_VERSION = "2.14.0";
+const APP_VERSION = "2.14.1";
 const CACHE_NAME = "ochepro-offline-v" + APP_VERSION;
 const PRECACHE_URLS = [
   "./",

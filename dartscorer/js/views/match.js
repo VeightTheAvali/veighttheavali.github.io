@@ -107,8 +107,8 @@ function renderActiveMatch() {
       return `
         <div class="sb-mini" style="--p-accent:${info.color};" onclick="openLiveStatsSheet('${pl.id}')">
           <div class="row-between">
-            <div class="sb-name" style="font-size:11.5px;"><span class="dot" style="background:${info.color};"></span><span>${esc(info.name)}</span>${idx === m.legStarterIndex ? `<span class="starter-mark" title="Threw first"></span>` : ""}</div>
-            <span class="leg-badge num" style="--p-accent:${info.color};height:19px;min-width:24px;font-size:11px;"><span class="lbl">L</span>${pl.legsWon}</span>
+            <div class="sb-name"><span class="dot" style="background:${info.color};"></span><span>${esc(info.name)}</span>${idx === m.legStarterIndex ? `<span class="starter-mark" title="Threw first"></span>` : ""}</div>
+            <span class="leg-badge num" style="--p-accent:${info.color};"><span class="lbl">L</span>${pl.legsWon}</span>
           </div>
           <div class="row-between mt-1 num">
             <span class="sb-mini-score">${pl.score}</span>

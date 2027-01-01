@@ -134,9 +134,10 @@ initKeyboardControls();
     const needsRedraw =
       (getActiveMatch() && ui.inputMode === "board") ||
       (typeof getActiveCricket === "function" && getActiveCricket() && ui.cricketInputMode === "board") ||
+      (ui.partyActive && ui.partyActive.inputMode === "board") ||
       (ui.practice.active && ui.practice.inputMode === "board") ||
       (ui.bullUp && ui.bullUp.inputMode === "board") ||
-      (!getActiveMatch() && !(typeof getActiveCricket === "function" && getActiveCricket()) && !ui.practice.active && !ui.bullUp && (
+      (!getActiveMatch() && !(typeof getActiveCricket === "function" && getActiveCricket()) && !ui.partyActive && !ui.practice.active && !ui.bullUp && (
         (ui.tab === "stats" && (ui.stats.subTab === "trends" || ui.stats.subTab === "heatmap")) ||
         ui.tab === "practice"
       ));

@@ -232,7 +232,7 @@ function mountInteractiveBoard(container, opts) {
   const rect = container.getBoundingClientRect();
   const availW = rect.width || container.clientWidth || 300;
   const availH = rect.height || container.clientHeight || 300;
-  const S = Math.max(180, Math.floor(Math.min(availW, availH) - 4));
+  const S = Math.max(116, Math.floor(Math.min(availW, availH) - 4));
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
   container.innerHTML = `<canvas id="${opts.id || "interactive-board-cv"}"></canvas>`;
@@ -276,9 +276,15 @@ function mountInteractiveBoard(container, opts) {
 
     if (loupeVisible) {
       const lp = ensureLoupe();
-      // ALWAYS strictly above the user's finger (even on T20/D20)
-      const left = Math.max(8, Math.min(window.innerWidth - L - 8, clientX - L / 2));
-      const top = Math.max(8, clientY - L - 48);
+      // Strictly above the finger, shifting laterally near the top edge / short landscape so it never covers the finger
+      let left = Math.max(8, Math.min(window.innerWidth - L - 8, clientX - L / 2));
+      let top = clientY - L - 48;
+      if (top < 8) {
+        left = clientX < window.innerWidth / 2
+          ? Math.min(window.innerWidth - L - 8, clientX + 38)
+          : Math.max(8, clientX - L - 38);
+        top = Math.max(8, Math.min(window.innerHeight - L - 8, clientY - L / 2));
+      }
       lp.style.left = left + "px";
       lp.style.top = top + "px";
 

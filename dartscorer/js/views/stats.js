@@ -431,8 +431,8 @@ async function openMatchCardSheet(matchId) {
 
   openSheet(`
     <div class="sheet-title"><span>Match Card</span><button class="icon-btn" onclick="closeSheet()">${uiIcon("close", 15)}</button></div>
-    <div style="border-radius:8px;overflow:hidden;border:1px solid var(--border);margin-bottom:10px;background:var(--bg);">
-      <img src="${dataUrl}" alt="Match Summary Card" style="width:100%;height:auto;display:block;">
+    <div style="border-radius:8px;overflow:hidden;border:1px solid var(--border);margin-bottom:10px;background:var(--bg);display:flex;justify-content:center;">
+      <img src="${dataUrl}" alt="Match Summary Card" style="max-height:58dvh;width:auto;max-width:100%;height:auto;display:block;object-fit:contain;">
     </div>
     <div class="grid-2">
       <button class="btn btn-primary" onclick="downloadMatchCardPNG()">${uiIcon("download", 14)} Download</button>
@@ -784,20 +784,20 @@ function renderStatsTab() {
           </select>
         </div>
         <div class="grid-3">
-          <select class="select" style="font-size:12px;" onchange="ui.stats.startScore=this.value; render();">
+          <select class="select" onchange="ui.stats.startScore=this.value; render();">
             <option value="all" ${f.startScore === "all" ? "selected" : ""}>Any X01</option>
             <option value="301" ${f.startScore === "301" ? "selected" : ""}>301</option>
             <option value="501" ${f.startScore === "501" ? "selected" : ""}>501</option>
             <option value="701" ${f.startScore === "701" ? "selected" : ""}>701</option>
             <option value="1001" ${f.startScore === "1001" ? "selected" : ""}>1001</option>
           </select>
-          <select class="select" style="font-size:12px;" onchange="ui.stats.outMode=this.value; render();">
+          <select class="select" onchange="ui.stats.outMode=this.value; render();">
             <option value="all" ${f.outMode === "all" ? "selected" : ""}>Any Out</option>
             <option value="straight" ${f.outMode === "straight" ? "selected" : ""}>Straight</option>
             <option value="double" ${f.outMode === "double" ? "selected" : ""}>Double</option>
             <option value="master" ${f.outMode === "master" ? "selected" : ""}>Master</option>
           </select>
-          <select class="select" style="font-size:12px;" onchange="ui.stats.timeframe=this.value; render();">
+          <select class="select" onchange="ui.stats.timeframe=this.value; render();">
             <option value="all" ${f.timeframe === "all" ? "selected" : ""}>All Time</option>
             <option value="7d" ${f.timeframe === "7d" ? "selected" : ""}>7 Days</option>
             <option value="30d" ${f.timeframe === "30d" ? "selected" : ""}>30 Days</option>
@@ -948,7 +948,8 @@ function renderStatsTab() {
   });
 
   if (f.subTab === "heatmap") {
-    const heatSize = window.innerWidth >= 680 ? 360 : 280;
+    const shellW = (document.getElementById("shell-body") && document.getElementById("shell-body").clientWidth) || window.innerWidth;
+    const heatSize = Math.min(480, Math.max(200, Math.floor(shellW - 56)));
     const segTotal = Object.values(segCounts).reduce((s, n) => s + n, 0);
     const segUnique = Object.keys(segCounts).length;
     const heatCaption = f.heatMode === "segment"

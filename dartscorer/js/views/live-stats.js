@@ -15,6 +15,7 @@ function openLiveStatsSheet(focusPid = null) {
   const tab = ui.liveStatsTab;
 
   let content = "";
+  const heatS = window.innerWidth >= 680 ? 340 : Math.min(260, Math.max(200, window.innerWidth - 76));
   if (tab === "overview") {
     content = `
       <div class="kpi-grid">
@@ -92,7 +93,7 @@ function openLiveStatsSheet(focusPid = null) {
   } else {
     content = `
       <div style="display:flex;justify-content:center;padding:6px 0;">
-        <canvas id="live-heat-cv" style="width:260px;height:260px;"></canvas>
+        <canvas id="live-heat-cv" style="width:${heatS}px;height:${heatS}px;"></canvas>
       </div>
       <div class="text-xs muted" style="text-align:center;">${st.heatPoints.length} dartboard throws logged in this match for ${esc(pInfo.name)}.</div>
     `;
@@ -119,10 +120,10 @@ function openLiveStatsSheet(focusPid = null) {
       const cv = document.getElementById("live-heat-cv");
       if (!cv) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      cv.width = 260 * dpr; cv.height = 260 * dpr;
+      cv.width = heatS * dpr; cv.height = heatS * dpr;
       const ctx = cv.getContext("2d");
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      drawDartboardVector(ctx, 130, 130, 130, { heatPoints: st.heatPoints });
+      drawDartboardVector(ctx, heatS / 2, heatS / 2, heatS / 2, { heatPoints: st.heatPoints });
     });
   }
 }

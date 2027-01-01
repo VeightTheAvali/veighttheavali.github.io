@@ -29,10 +29,13 @@
   gap: 5px;
 }
 
-.sb-1col { display: grid; grid-template-columns: 1fr; }
-.sb-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.sb-3p { display: grid; grid-template-columns: 1.28fr 0.72fr; gap: 6px; align-items: stretch; }
+.sb-1col { display: grid; grid-template-columns: minmax(0, 1fr); }
+.sb-2col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.sb-3p { display: grid; grid-template-columns: minmax(0, 1.28fr) minmax(0, 0.72fr); gap: 6px; align-items: stretch; }
 .sb-stack { display: flex; flex-direction: column; gap: 5px; }
+
+.sb-mini .sb-name { font-size: 12px; }
+.sb-mini .leg-badge { height: 20px; min-width: 24px; font-size: 12px; }
 
 .sb-card {
   background: var(--surface);
@@ -160,9 +163,9 @@
 
 .sb-score {
   font-family: var(--font-display);
-  font-size: clamp(2.8rem, 12.5vw, 3.9rem);
+  font-size: clamp(3.15rem, 14.5vw, 4.35rem);
   font-weight: 800;
-  line-height: 0.96;
+  line-height: 0.94;
   letter-spacing: -0.04em;
   color: var(--text-2);
   margin: 2px 0 4px;
@@ -173,27 +176,33 @@
 }
 
 .sb-zone.compact-for-board .sb-score {
-  font-size: clamp(2.2rem, 9.5vw, 2.9rem);
-  margin: 2px 0;
+  font-size: clamp(2.45rem, 10.5vw, 3.2rem);
+  margin: 1px 0 2px;
 }
 
 .co-slot {
-  height: 22px;
+  height: 26px;
   display: flex;
   align-items: center;
   justify-content: center;
   width: 100%;
 }
 
+.co-slot .pill {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .co-pill {
   background: var(--amber);
   color: var(--bg);
-  border-radius: 5px;
-  padding: 2px 8px;
+  border-radius: 6px;
+  padding: 3px 10px;
   font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.02em;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
   white-space: nowrap;
   max-width: 100%;
   overflow: hidden;
@@ -203,15 +212,16 @@
 .last-pill {
   color: var(--text-2);
   font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 500;
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .sb-sub {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
+  flex-wrap: wrap;
+  gap: 2px 6px;
   font-family: var(--font-mono);
   font-size: 10px;
   color: var(--text-2);
@@ -588,8 +598,8 @@
   white-space: nowrap;
 }
 
-/* Tablet Portrait Scaling */
-@media (min-width: 680px) {
+/* Tablet Portrait Scaling (height-guarded so landscape phones don't inflate) */
+@media (min-width: 680px) and (min-height: 540px) {
   .match-layout,
   .match-input-col,
   .practice-info-col {
@@ -650,13 +660,17 @@
   }
 
   .co-slot {
-    height: 28px;
+    height: 30px;
   }
 
   .co-pill {
-    font-size: 13.5px;
-    padding: 3px 11px;
+    font-size: 15.5px;
+    font-weight: 800;
+    padding: 3px 12px;
   }
+
+  .sb-mini .sb-name { font-size: 14px; }
+  .sb-mini .leg-badge { height: 24px; min-width: 30px; font-size: 14px; }
 
   .last-pill {
     font-size: 12px;
@@ -768,10 +782,12 @@
 }
 
 /* Tablet Landscape & Desktop Two-Column Match Layout */
-@media (min-width: 840px) and (min-height: 460px) and (orientation: landscape), (min-width: 1024px) {
+@media (min-width: 640px) and (orientation: landscape), (min-width: 1200px) {
   .match-layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
     gap: 16px;
     align-items: stretch;
   }
@@ -803,7 +819,7 @@
 
   .match-layout .sb-score,
   .match-layout .sb-zone.compact-for-board .sb-score {
-    font-size: clamp(3.8rem, 6.2vw, 5.4rem);
+    font-size: clamp(4.1rem, 6.8vw, 5.8rem);
     margin: 4px 0 6px;
   }
 
@@ -820,6 +836,15 @@
   .match-input-col {
     height: 100%;
     min-height: 0;
+    overflow-y: auto;
+  }
+}
+
+/* Cap huge vertical button stretching on tall 4K/desktop screens */
+@media (min-height: 1100px) {
+  .match-layout {
+    max-height: 920px;
+    margin: auto 0;
   }
 }
 
@@ -848,6 +873,30 @@
   gap: 1px;
   background: var(--border);
   border-bottom: 1px solid var(--border);
+}
+
+.crk-multi-head .crk-phead {
+  padding: 5px 6px;
+}
+
+.crk-multi-head .sb-name {
+  font-size: 12px;
+}
+
+.crk-multi-head .crk-pts {
+  font-size: 22px;
+}
+
+@media (min-width: 680px) and (min-height: 540px) {
+  .crk-multi-head .crk-phead {
+    padding: 9px 10px;
+  }
+  .crk-multi-head .sb-name {
+    font-size: 15px;
+  }
+  .crk-multi-head .crk-pts {
+    font-size: 28px;
+  }
 }
 
 .crk-phead {
@@ -902,9 +951,19 @@
 .crk-row-multi {
   flex: 1;
   display: grid;
+  gap: 1px;
+  background: var(--border);
   align-items: center;
   border-bottom: 1px solid var(--border);
   min-height: 28px;
+}
+
+.crk-row-multi > * {
+  background: var(--surface);
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .crk-row-2:last-child,
@@ -984,12 +1043,67 @@
   color: var(--amber-text);
 }
 
-@media (min-width: 680px) {
+@media (min-width: 680px) and (min-height: 540px) {
   .crk-pts { font-size: 32px; }
   .crk-tgt { font-size: 17px; }
   .crk-cell { font-size: 22px; }
   .crk-mark.closed { font-size: 24px; }
   .crk-hit-btn { font-size: 25px; min-height: 54px; }
+}
+
+/* Short Portrait Phones (iPhone SE 568px, 640px, 667px): zero clipping while keeping scores/CO big */
+@media (max-height: 680px) {
+  .sb-card { padding: 6px 8px 5px; }
+  .mode-seg, .sdt-seg { height: 30px; }
+  .visit-strip, .v-slot, .v-total { height: 28px; }
+  .kp-chip { height: 25px; font-size: 11px; }
+  .kp-readout { height: 36px; }
+  .kp-btn { min-height: 34px; }
+  .dbd-btn { min-height: 32px; }
+  .dbd-actions { height: 34px; }
+  .crk-phead { padding: 4px 6px; }
+  .crk-pts { font-size: 20px; }
+  .crk-row-2, .crk-row-multi { min-height: 22px; }
+  .crk-hit-btn { min-height: 34px; font-size: 18px; }
+}
+
+@media (max-width: 380px) {
+  .crk-multi-head .crk-phead { padding: 4px 3px; }
+  .crk-multi-head .sb-name { font-size: 11px; }
+  .crk-multi-head .dot { display: none; }
+  .crk-multi-head .crk-pts { font-size: 18px; }
+  .sb-sub { font-size: 9.5px; }
+}
+
+/* Compact 2-Column Phone Landscape & Short Foldables (667x375, 844x390, 915x412, 717x512) */
+@media (max-height: 540px) and (orientation: landscape) {
+  .match-layout { gap: 8px; }
+  .match-layout .sb-zone { gap: 5px; }
+  .match-layout .sb-1col, .match-layout .sb-2col, .match-layout .sb-3p { gap: 5px; }
+  .match-layout .sb-card { padding: 6px 9px 5px; }
+  .match-layout .sb-score,
+  .match-layout .sb-zone.compact-for-board .sb-score {
+    font-size: clamp(2.15rem, 8vh, 3.1rem);
+    margin: 1px 0 2px;
+  }
+  .co-slot { height: 22px; }
+  .co-pill { font-size: 12.5px; padding: 2px 8px; }
+  .sb-recent-strip { margin-top: 2px; min-height: 15px; }
+  .sb-sub { padding-top: 3px; margin-top: 2px; font-size: 9.5px; }
+  .mode-seg, .sdt-seg { height: 28px; padding: 2px; }
+  .visit-strip, .v-slot, .v-total { height: 26px; }
+  .kp-chip { height: 24px; font-size: 11px; }
+  .kp-readout { height: 34px; }
+  .kp-val { font-size: 20px; }
+  .kp-grid, .dbd-grid, .crk-btn-grid { gap: 4px; }
+  .kp-btn { min-height: 0; font-size: 18px; }
+  .dbd-btn { min-height: 0; font-size: 13px; }
+  .crk-hit-btn { min-height: 0; font-size: 17px; }
+  .dbd-actions { height: 32px; }
+  .crk-row-2, .crk-row-multi { min-height: 21px; }
+  .crk-tgt { font-size: 13px; }
+  .crk-cell { font-size: 15px; }
+  .match-layout .practice-info-col > .card { padding: 10px 12px; }
 }
 
 /* Left-Handed Scorer Layout */
@@ -998,7 +1112,7 @@ html[data-handed="left"] .kp-grid .kp-clr { order: 3; }
 html[data-handed="left"] .kp-grid .kp-btn:nth-child(11) { order: 2; }
 html[data-handed="left"] .dbd-actions { direction: rtl; }
 html[data-handed="left"] .dbd-actions > * { direction: ltr; }
-@media (min-width: 840px) and (min-height: 460px) and (orientation: landscape), (min-width: 1024px) {
+@media (min-width: 640px) and (orientation: landscape), (min-width: 1200px) {
   html[data-handed="left"] .match-layout {
     direction: rtl;
   }
@@ -1007,13 +1121,30 @@ html[data-handed="left"] .dbd-actions > * { direction: ltr; }
   }
 }
 
-/* Scoreboard Size Modes */
-html[data-score-size="compact"] .sb-card { padding: 6px 9px; }
-html[data-score-size="compact"] .sb-score { font-size: clamp(28px, 6vw, 40px); }
-html[data-score-size="compact"] .kp-btn { min-height: 40px; font-size: 18px; }
+/* Scoreboard Size Modes (responsive across phones, tablets & desktop) */
+html[data-score-size="compact"] .sb-card { padding: 5px 8px; }
+html[data-score-size="compact"] .sb-score,
+html[data-score-size="compact"] .match-layout .sb-score { font-size: clamp(2rem, 7.5vw, 2.9rem); }
+html[data-score-size="compact"] .kp-btn:not(.kp-clr):not(.kp-ok) { min-height: 36px; font-size: 18px; }
 
-html[data-score-size="large"] .sb-card { padding: 12px 14px; }
-html[data-score-size="large"] .sb-name { font-size: 15px; }
-html[data-score-size="large"] .sb-score { font-size: clamp(48px, 11vw, 72px); }
-html[data-score-size="large"] .kp-btn { min-height: 58px; font-size: 24px; font-weight: 800; }
-html[data-score-size="large"] .dbd-btn { min-height: 46px; font-size: 16px; }
+html[data-score-size="large"] .sb-card { padding: 10px 12px; }
+html[data-score-size="large"] .sb-name { font-size: 15.5px; }
+html[data-score-size="large"] .sb-score { font-size: clamp(3.5rem, 16vw, 4.9rem); }
+html[data-score-size="large"] .co-pill { font-size: 15.5px; padding: 3px 12px; }
+html[data-score-size="large"] .kp-btn:not(.kp-clr):not(.kp-ok) { font-size: 26px; font-weight: 800; }
+html[data-score-size="large"] .dbd-btn { font-size: 17px; }
+
+@media (min-height: 700px) {
+  html[data-score-size="large"] .kp-btn { min-height: 54px; }
+  html[data-score-size="large"] .dbd-btn { min-height: 44px; }
+}
+
+@media (min-width: 680px) and (min-height: 540px) {
+  html[data-score-size="large"] .sb-name { font-size: 18px; }
+  html[data-score-size="large"] .sb-score,
+  html[data-score-size="large"] .match-layout .sb-score,
+  html[data-score-size="large"] .match-layout .sb-zone.compact-for-board .sb-score { font-size: clamp(4.8rem, 9vw, 6.8rem); }
+  html[data-score-size="large"] .co-pill { font-size: 18px; padding: 4px 14px; }
+  html[data-score-size="large"] .kp-btn:not(.kp-clr):not(.kp-ok) { min-height: 62px; font-size: 32px; }
+  html[data-score-size="large"] .dbd-btn { min-height: 52px; font-size: 19px; }
+}

@@ -402,7 +402,8 @@ function renderActiveCricket() {
   `;
 
   const allClosedTarget = (t) => m.players.every(p => (p.marks[t] || 0) >= 3);
-  const colsStyle = `grid-template-columns: repeat(${m.players.length}, minmax(0, 1fr)) 52px;`;
+  const bedW = window.innerWidth < 380 ? "40px" : window.innerWidth >= 680 ? "62px" : "52px";
+  const colsStyle = `grid-template-columns: repeat(${m.players.length}, minmax(0, 1fr)) ${bedW};`;
   const isTwo = m.players.length === 2;
 
   const matrixHTML = isTwo ? `
@@ -446,10 +447,10 @@ function renderActiveCricket() {
           const act = idx === m.currentTurnIndex;
           const thrower = pl.memberIds && pl.memberIds.length ? getPlayer(pl.memberIds[pl.memberCursor % pl.memberIds.length]) : null;
           return `
-            <div class="crk-phead ${act ? "active" : ""}" style="--p-accent:${info.color}; padding:5px 6px;">
-              <div class="sb-name" style="font-size:11.5px;"><span class="dot" style="background:${info.color};"></span><span>${esc(info.name)}</span></div>
+            <div class="crk-phead ${act ? "active" : ""}" style="--p-accent:${info.color};">
+              <div class="sb-name"><span class="dot" style="background:${info.color};"></span><span>${esc(info.name)}</span></div>
               ${thrower ? `<div class="text-xs muted" style="font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(thrower.name)}</div>` : ""}
-              <div class="crk-pts num" style="font-size:22px;">${pl.points}</div>
+              <div class="crk-pts num">${pl.points}</div>
             </div>
           `;
         }).join("")}

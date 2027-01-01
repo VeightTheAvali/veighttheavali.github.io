@@ -63,6 +63,7 @@ function render() {
 
   nav.classList.toggle("hidden", inSession);
   body.classList.toggle("match-mode", inSession);
+  document.body.classList.toggle("in-session", inSession);
 
   if (!inSession) {
     document.querySelectorAll("#shell-nav .nav-btn").forEach(btn => {

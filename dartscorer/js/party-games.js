@@ -411,9 +411,9 @@ function renderActivePartyGame() {
           const inf = getPlayer(pl.id);
           const isMe = idx === g.turnIdx;
           return `
-            <button class="btn ${isMe ? "btn-primary" : ""}" style="justify-content:space-between; padding:12px 10px; ${pl.eliminated ? "opacity:0.35;" : ""}" ${pl.eliminated ? "disabled" : ""} onclick="recordKillerDart(${idx})">
-              <span><strong>#${pl.number}</strong> ${esc(inf.name.slice(0, 10))}</span>
-              <span class="num">${pl.eliminated ? "💀" : "❤️".repeat(pl.lives) || "0"}</span>
+            <button class="btn ${isMe ? "btn-primary" : ""}" style="justify-content:space-between; gap:6px; padding:12px 10px; ${pl.eliminated ? "opacity:0.35;" : ""}" ${pl.eliminated ? "disabled" : ""} onclick="recordKillerDart(${idx})">
+              <span style="min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"><strong>#${pl.number}</strong> ${esc(inf.name.slice(0, 10))}</span>
+              <span class="num" style="flex-shrink:0;">${pl.eliminated ? "💀" : "❤️".repeat(pl.lives) || "0"}</span>
             </button>
           `;
         }).join("")}
@@ -470,7 +470,7 @@ function renderActivePartyGame() {
   if (useBoard) {
     controlsHTML = `
       ${stripHTML}
-      <div class="board-wrap" id="party-board-box" style="height:290px; margin-bottom:8px;"></div>
+      <div class="board-wrap" id="party-board-box" style="height:clamp(180px, 46dvh, 440px); margin-bottom:8px;"></div>
       <div class="grid-2">
         <button class="btn btn-sm btn-danger" onclick="handlePartyBoardHit({label:'MISS',base:0,mult:0,points:0})">MISS (0)</button>
         <button class="btn btn-sm" onclick="undoPartyDart()">${uiIcon("undo", 13)} Undo</button>

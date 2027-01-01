@@ -16,6 +16,7 @@ function applyTVBackgroundClasses() {
   document.documentElement.classList.toggle("tv-bg-transparent", isTransparent);
   document.body.classList.toggle("tv-bg-transparent", isTransparent);
   if (root) {
+    root.dataset.hudPos = ui.tv.hudPos || "br";
     root.classList.remove("hud-bg-dark", "hud-bg-chroma", "hud-bg-stage", "hud-bg-transparent");
     if (ui.tv.layout === "hud") {
       root.classList.add("hud-bg-" + (ui.tv.hudBg || "dark"));
@@ -236,6 +237,8 @@ function initTVTransport() {
     tvResizeTimer = setTimeout(() => {
       if (ui.tv.isTVMode) renderTVView();
       else if (getActiveMatch() && ui.inputMode === "board" && typeof renderActiveMatch === "function") renderActiveMatch();
+      else if (typeof getActiveCricket === "function" && getActiveCricket() && ui.cricketInputMode === "board" && typeof renderActiveCricket === "function") renderActiveCricket();
+      else if (ui.partyActive && ui.partyActive.inputMode === "board" && typeof renderActivePartyGame === "function") renderActivePartyGame();
       else if (ui.practice.active && ui.practice.inputMode === "board" && typeof renderActivePractice === "function") renderActivePractice();
     }, 150);
   });
@@ -1717,7 +1720,7 @@ function drawTVBoardCanvas(cv, pins = [], highlightTarget = null) {
   if (!cv) return;
   const parent = cv.parentElement;
   const rect = parent ? parent.getBoundingClientRect() : { width: 320, height: 320 };
-  const S = Math.max(160, Math.floor(Math.min(rect.width || 320, rect.height || 320) - 6));
+  const S = Math.max(100, Math.floor(Math.min(rect.width || 320, rect.height || 320) - 6));
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   cv.style.width = S + "px";
   cv.style.height = S + "px";
