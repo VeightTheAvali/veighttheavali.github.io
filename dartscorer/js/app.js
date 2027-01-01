@@ -94,6 +94,18 @@ function initKeyboardControls() {
       return;
     }
 
+    // Party games keyboard shortcuts (Ctrl+Z undo, M for Miss)
+    if (ui.partyActive && !ui.partyActive.winnerId) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (typeof undoPartyDart === "function") undoPartyDart();
+      } else if (e.key.toLowerCase() === "m") {
+        e.preventDefault();
+        if (typeof handlePartyBoardHit === "function") handlePartyBoardHit({ label: "MISS", base: 0, mult: 0, points: 0 });
+      }
+      return;
+    }
+
     // Practice keyboard shortcuts
     const pr = ui.practice.active;
     if (pr) {

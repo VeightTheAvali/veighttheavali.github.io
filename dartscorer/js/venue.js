@@ -99,6 +99,8 @@ const venueState = {
   meta: null,
   players: {},
   matches: {},
+  tournaments: {},
+  boards: {},
   unsub: null,
   sheetOpen: false
 };
@@ -187,6 +189,8 @@ async function joinVenueBySlug(rawSlug, silent = false) {
       venueState.meta = val.meta || venueState.meta;
       venueState.players = val.players && typeof val.players === "object" ? val.players : {};
       venueState.matches = val.matches && typeof val.matches === "object" ? val.matches : {};
+      venueState.tournaments = val.tournaments && typeof val.tournaments === "object" ? val.tournaments : {};
+      venueState.boards = val.boards && typeof val.boards === "object" ? val.boards : {};
       applyVenueTvBranding(venueState.meta);
       if (venueState.sheetOpen && document.querySelector("[data-venue-sheet='1']")) {
         renderVenueSheet();
@@ -213,6 +217,8 @@ function leaveActiveVenue() {
   venueState.meta = null;
   venueState.players = {};
   venueState.matches = {};
+  venueState.tournaments = {};
+  venueState.boards = {};
   if (venueState._savedTvBranding) {
     ui.tv.branding = venueState._savedTvBranding;
     venueState._savedTvBranding = null;
@@ -508,6 +514,25 @@ function renderVenueSheet() {
         }).join("") : `<div class="text-xs muted">Play any 1v1 X01 match while checked in to populate this venue's leaderboard.</div>`}
       </div>
 
+      ${Object.keys(venueState.tournaments || {}).length ? `
+        <div class="card">
+          <div class="card-title"><span>🏆 Live Venue Tournaments</span><span class="pill num">${Object.keys(venueState.tournaments).length}</span></div>
+          ${Object.values(venueState.tournaments).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 4).map(vt => {
+            const doneCount = (vt.fixturesSummary || []).filter(f => f.status === "done").length;
+            const totalCount = (vt.fixturesSummary || []).length;
+            return `
+              <div class="order-item" style="cursor:pointer;" onclick="openVenueTournamentViewer('${esc(vt.id)}')">
+                <div>
+                  <div class="fw-bold text-sm">${esc(vt.name || "Tournament")}</div>
+                  <div class="text-xs muted num">${esc(vt.typeLabel || "")} · ${doneCount}/${totalCount} matches${vt.championName ? ` · 🏆 ${esc(vt.championName)}` : ""}</div>
+                </div>
+                <span class="pill pill-em">View →</span>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      ` : ""}
+
       ${recent.length ? `
         <div class="card">
           <div class="card-title"><span>Recent Venue Matches</span></div>
@@ -530,4 +555,153 @@ function renderVenueSheet() {
       `}
     </div>
   `);
+}
+
+/* ============================================================================
+   CLOUD-SYNCED MULTI-BOARD VENUE TOURNAMENT DIRECTOR
+   ============================================================================ */
+async function publishTournamentToVenue(tourneyId, silent = false) {
+  if (!venueState.slug || !venueState.meta) {
+    if (!silent) toast("Check into a Venue first to sync tournaments", "am");
+    return;
+  }
+  if (!isSignedInAccount()) {
+    if (!silent) toast("Sign in to publish venue tournaments", "am");
+    return;
+  }
+  const t = (state.tournaments || []).find(x => x.id === tourneyId);
+  if (!t) return;
+  try {
+    const { db } = await ensureFirebaseApp();
+    const allFx = t.type === "roundRobin"
+      ? (t.fixtures || [])
+      : [...(t.bracket?.wb || []).flat(), ...(t.bracket?.lb || []).flat(), ...(t.bracket?.gf || []).flat()];
+    const champ = typeof getTournamentChampion === "function" ? getTournamentChampion(t) : null;
+    const payload = {
+      id: t.id,
+      name: t.name,
+      type: t.type,
+      typeLabel: t.type === "roundRobin" ? "Round-Robin" : t.type === "singleElim" ? "Single Elim" : "Double Elim",
+      startScore: t.config?.startScore || 501,
+      championName: champ ? getPlayer(champ.winnerId).name : "",
+      updatedAt: Date.now(),
+      fixturesSummary: allFx.filter(f => f && f.status !== "standby").map(fx => ({
+        id: fx.id,
+        label: fx.label || "",
+        status: fx.status,
+        p1Name: fx.p1 && fx.p1 !== "BYE" ? getPlayer(fx.p1).name : (fx.p1 === "BYE" ? "BYE" : "TBD"),
+        p2Name: fx.p2 && fx.p2 !== "BYE" ? getPlayer(fx.p2).name : (fx.p2 === "BYE" ? "BYE" : "TBD"),
+        p1Legs: fx.p1Legs || 0,
+        p2Legs: fx.p2Legs || 0,
+        winnerName: fx.winnerId ? getPlayer(fx.winnerId).name : ""
+      }))
+    };
+    await db.ref(`venues/${venueState.slug}/tournaments/${t.id}`).set(payload);
+    if (!silent) toast(`Synced "${t.name}" to ${venueState.meta.name}`, "em");
+  } catch (err) {
+    if (!silent) toast(friendlyAuthError(err), "cr");
+  }
+}
+
+function openVenueTournamentViewer(tourneyId) {
+  const vt = venueState.tournaments?.[tourneyId];
+  if (!vt) return;
+  const boards = Object.values(venueState.boards || {}).filter(b => b && b.tourneyId === tourneyId);
+  openSheet(`
+    <div data-venue-sheet="1">
+      <div class="sheet-title">
+        <span>🏆 ${esc(vt.name)}</span>
+        <button class="icon-btn" onclick="renderVenueSheet()">${uiIcon("close", 15)}</button>
+      </div>
+      ${vt.championName ? `<div class="card" style="text-align:center; border-color:var(--amber-bd);"><div class="fw-black" style="color:var(--amber-text);">🏆 Champion: ${esc(vt.championName)}</div></div>` : ""}
+      ${boards.length ? `
+        <div class="card">
+          <div class="card-title"><span>📺 Active Board Assignments</span></div>
+          ${boards.map(b => `
+            <div class="order-item">
+              <div><strong>Board ${b.boardNum}</strong> · ${esc(b.p1Name)} vs ${esc(b.p2Name)}</div>
+              <span class="pill pill-em num">${esc(b.roomCode)}</span>
+            </div>
+          `).join("")}
+        </div>
+      ` : ""}
+      <div class="card">
+        <div class="card-title"><span>Fixtures</span><span class="pill num">${(vt.fixturesSummary || []).length}</span></div>
+        ${(vt.fixturesSummary || []).map(fx => `
+          <div class="order-item">
+            <div>
+              <div class="text-xs muted">${esc(fx.label || "Match")}</div>
+              <div class="fw-bold text-sm">${esc(fx.p1Name)} vs ${esc(fx.p2Name)}</div>
+            </div>
+            <span class="pill ${fx.status === "done" ? "pill-em" : ""} num">${fx.status === "done" ? `${fx.p1Legs}–${fx.p2Legs}` : "Pending"}</span>
+          </div>
+        `).join("")}
+      </div>
+    </div>
+  `);
+}
+
+function openDispatchBoardSheet(tourneyId, fixtureId) {
+  if (!venueState.slug || !venueState.meta) {
+    toast("Check into a Venue first to dispatch to TV Wall boards", "am");
+    return;
+  }
+  const t = (state.tournaments || []).find(x => x.id === tourneyId);
+  const fx = t && typeof findTourneyFixture === "function" ? findTourneyFixture(t, fixtureId) : null;
+  if (!t || !fx) return;
+  const p1 = getPlayer(fx.p1), p2 = getPlayer(fx.p2);
+  openSheet(`
+    <div class="sheet-title">
+      <span>📺 Dispatch to TV Wall Board</span>
+      <button class="icon-btn" onclick="closeSheet()">${uiIcon("close", 15)}</button>
+    </div>
+    <div class="card">
+      <div class="fw-bold text-sm mb-1">${esc(p1.name)} vs ${esc(p2.name)}</div>
+      <div class="text-xs muted mb-2">Pick a board on <strong>${esc(venueState.meta.name)}</strong>'s Multi-Board TV Wall. This starts a live TV room, assigns the board automatically, and launches the match.</div>
+      <div class="grid-2">
+        ${[1, 2, 3, 4].map(n => {
+          const cur = venueState.boards?.[String(n)];
+          return `<button class="btn btn-sm ${cur ? "btn-amber" : "btn-primary"}" onclick="dispatchFixtureToVenueBoard('${t.id}','${fx.id}',${n})">Board ${n}${cur ? ` (${esc(cur.roomCode)})` : ""}</button>`;
+        }).join("")}
+      </div>
+    </div>
+  `);
+}
+
+async function dispatchFixtureToVenueBoard(tourneyId, fixtureId, boardNum) {
+  if (!venueState.slug || !isSignedInAccount()) {
+    toast("Sign in & check into a Venue first", "am");
+    return;
+  }
+  const t = (state.tournaments || []).find(x => x.id === tourneyId);
+  const fx = t && typeof findTourneyFixture === "function" ? findTourneyFixture(t, fixtureId) : null;
+  if (!t || !fx) return;
+  closeSheet();
+
+  // Ensure phone is hosting a live TV room
+  if (!(ui.tv?.wireless?.role === "phone" && ui.tv.wireless.roomCode)) {
+    startPhoneTVHost(null, { silent: true });
+  }
+  const code = ui.tv?.wireless?.roomCode || "";
+  if (code) {
+    try {
+      const { db } = await ensureFirebaseApp();
+      await db.ref(`venues/${venueState.slug}/boards/${boardNum}`).set({
+        boardNum,
+        roomCode: code,
+        tourneyId: t.id,
+        tourneyName: t.name,
+        fixtureId: fx.id,
+        label: fx.label || "Tourney",
+        p1Name: getPlayer(fx.p1).name,
+        p2Name: getPlayer(fx.p2).name,
+        updatedAt: Date.now()
+      });
+      publishTournamentToVenue(t.id, true);
+      toast(`Dispatched to Board ${boardNum} (Room ${code})`, "em");
+    } catch (err) {
+      toast(friendlyAuthError(err), "cr");
+    }
+  }
+  launchTourneyFixture(t.id, fx.id, false);
 }

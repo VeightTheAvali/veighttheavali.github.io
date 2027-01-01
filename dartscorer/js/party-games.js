@@ -16,6 +16,48 @@ const HALVE_IT_ROUNDS = [
   { id: "bull",   label: "Bull",       desc: "Hit Outer Bull (25) or Bull (50)", type: "bull" }
 ];
 
+function persistPartyGame() {
+  state.savedPartyGame = ui.partyActive && !ui.partyActive.winnerId ? ui.partyActive : null;
+  saveState();
+}
+
+function resumeSavedPartyGame() {
+  if (!state.savedPartyGame) return;
+  ui.partyActive = state.savedPartyGame;
+  render();
+}
+
+function deleteSavedPartyGame() {
+  state.savedPartyGame = null;
+  ui.partyActive = null;
+  saveState();
+  render();
+}
+
+function handlePartyBoardHit(hit) {
+  const g = ui.partyActive;
+  if (!g || g.winnerId || !hit) return;
+  if (g.type === "shanghai") {
+    recordShanghaiDart(hit.base === g.round ? hit.mult : 0);
+  } else if (g.type === "killer") {
+    const idx = g.players.findIndex(p => !p.eliminated && p.number === hit.base);
+    if (idx < 0 || !hit.mult) {
+      recordKillerDart(-1);
+    } else {
+      g.mult = hit.mult;
+      recordKillerDart(idx);
+    }
+  } else if (g.type === "halveit") {
+    const r = HALVE_IT_ROUNDS[Math.min(g.round - 1, HALVE_IT_ROUNDS.length - 1)];
+    let ok = false;
+    if (r.type === "num") ok = hit.base === r.num && hit.mult > 0;
+    else if (r.type === "double") ok = hit.mult === 2;
+    else if (r.type === "treble") ok = hit.mult === 3;
+    else if (r.type === "bull") ok = hit.base === 25 && hit.mult > 0;
+    recordHalveItDart(ok ? hit.points : 0, ok ? hit.label : "MISS");
+  }
+}
+
 function startPartyGame(gameType, playerIds, opts = {}) {
   const pids = (playerIds || []).filter(id => state.players.some(p => p.id === id));
   if (gameType === "killer" && pids.length < 3) {
@@ -57,10 +99,12 @@ function startPartyGame(gameType, playerIds, opts = {}) {
     maxRounds: gameType === "shanghai" ? (opts.maxRounds || 20) : gameType === "halveit" ? HALVE_IT_ROUNDS.length : 999,
     visitDarts: [],
     mult: 1,
+    inputMode: "buttons",
     undoStack: [],
     winnerId: null,
     winReason: ""
   };
+  persistPartyGame();
   haptic("tap");
   render();
 }
@@ -84,21 +128,18 @@ function undoPartyDart() {
   if (!g || !g.undoStack.length) { toast("Nothing to undo", "am"); return; }
   const snap = JSON.parse(g.undoStack.pop());
   Object.assign(g, snap);
+  persistPartyGame();
   haptic("tap");
   render();
 }
 
 function exitPartyGame() {
-  openConfirm({
-    title: "Exit Party Game?",
-    message: "Leave this game and return to the Play menu?",
-    confirmText: "Exit",
-    danger: true,
-    onConfirm: () => {
-      ui.partyActive = null;
-      render();
-    }
-  });
+  openSheet(`
+    <div class="sheet-title"><span>Exit Party Game</span><button class="icon-btn" onclick="closeSheet()">${uiIcon("close", 15)}</button></div>
+    <div class="muted text-sm mb-2">Save this game to resume later, or end and delete it.</div>
+    <button class="btn btn-primary btn-block mb-2" onclick="closeSheet(); persistPartyGame(); ui.partyActive=null; render();">Save &amp; Exit to Menu</button>
+    <button class="btn btn-danger btn-block" onclick="closeSheet(); deleteSavedPartyGame();">Abandon &amp; Delete</button>
+  `);
 }
 
 function finishPartyGame(winnerId, reason = "") {
@@ -106,6 +147,8 @@ function finishPartyGame(winnerId, reason = "") {
   if (!g) return;
   g.winnerId = winnerId;
   g.winReason = reason;
+  state.savedPartyGame = null;
+  saveState();
   haptic("checkout");
   const w = getPlayer(winnerId);
   const titleMap = { shanghai: "Shanghai", killer: "Killer", halveit: "Halve-It" };
@@ -203,6 +246,7 @@ function recordShanghaiDart(mult) {
     pl.lastDelta = g.visitDarts.reduce((s, d) => s + d.pts, 0);
     advancePartyTurn();
   }
+  persistPartyGame();
   render();
 }
 
@@ -268,6 +312,7 @@ function recordKillerDart(targetPlayerIdx) {
   if (g.visitDarts.length >= 3 || me.eliminated) {
     advancePartyTurn();
   }
+  persistPartyGame();
   render();
 }
 
@@ -297,6 +342,7 @@ function recordHalveItDart(pts, lbl) {
     }
     advancePartyTurn();
   }
+  persistPartyGame();
   render();
 }
 
@@ -320,10 +366,10 @@ function renderActivePartyGame() {
   `;
 
   const stripHTML = `
-    <div class="visit-strip num mb-2">
+    <div class="visit-strip num mb-2" style="grid-template-columns:repeat(3,1fr);">
       ${[0, 1, 2].map(i => {
         const d = g.visitDarts[i];
-        return `<div class="visit-slot ${i === g.visitDarts.length ? "curr" : ""} ${d ? "filled" : ""}">${d ? esc(d.lbl) : "—"}</div>`;
+        return `<div class="v-slot ${i === g.visitDarts.length ? "curr" : ""} ${d ? "filled" : ""}">${d ? esc(d.lbl) : "D" + (i + 1)}</div>`;
       }).join("")}
     </div>
   `;
@@ -413,28 +459,59 @@ function renderActivePartyGame() {
     controlsHTML = `${stripHTML}${pad}<button class="btn btn-danger btn-block" onclick="recordHalveItDart(0, 'MISS')">MISS (0)</button>`;
   }
 
-  document.getElementById("shell-body").innerHTML = `
-    <div style="max-width:720px; margin:0 auto; padding-bottom:16px;">
-      ${targetBanner}
-      <div class="card-grid-2 mb-2">
-        ${g.players.map((pl, idx) => {
-          const inf = getPlayer(pl.id);
-          const act = idx === g.turnIdx;
-          return `
-            <div class="order-item" style="border-left:4px solid ${inf.color}; ${act ? `border-color:${inf.color}; background:#141b27;` : ""} ${pl.eliminated ? "opacity:0.4;" : ""}">
-              <div class="row" style="min-width:0;">
-                ${typeof renderAvatarDot === "function" ? renderAvatarDot(inf, 22) : `<span class="dot" style="background:${inf.color};"></span>`}
-                <div style="min-width:0;">
-                  <div class="fw-bold text-sm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(inf.name)} ${g.type === "killer" ? `<span class="pill num" style="font-size:10px;">#${pl.number}</span>` : ""}</div>
-                  <div class="text-xs muted num">${g.type === "killer" ? (pl.eliminated ? "Eliminated" : pl.isKiller ? "🔪 KILLER" : "Building lives") : (pl.lastDelta !== null ? `Last: ${pl.lastDelta >= 0 ? "+" : ""}${pl.lastDelta}` : "Ready")}</div>
-                </div>
-              </div>
-              <div class="fw-black num" style="font-size:20px; font-family:var(--font-display);">${g.type === "killer" ? (pl.eliminated ? "💀" : "❤️".repeat(pl.lives) || "0") : pl.score}</div>
-            </div>
-          `;
-        }).join("")}
-      </div>
-      <div class="card">${controlsHTML}</div>
+  const useBoard = g.inputMode === "board";
+  const modeToggleHTML = `
+    <div class="seg mb-2">
+      <button class="seg-btn ${!useBoard ? "active-em" : ""}" onclick="ui.partyActive.inputMode='buttons'; render();">Buttons</button>
+      <button class="seg-btn ${useBoard ? "active-em" : ""}" onclick="ui.partyActive.inputMode='board'; render();">Board</button>
     </div>
   `;
+
+  if (useBoard) {
+    controlsHTML = `
+      ${stripHTML}
+      <div class="board-wrap" id="party-board-box" style="height:290px; margin-bottom:8px;"></div>
+      <div class="grid-2">
+        <button class="btn btn-sm btn-danger" onclick="handlePartyBoardHit({label:'MISS',base:0,mult:0,points:0})">MISS (0)</button>
+        <button class="btn btn-sm" onclick="undoPartyDart()">${uiIcon("undo", 13)} Undo</button>
+      </div>
+    `;
+  }
+
+  document.getElementById("shell-body").innerHTML = `
+    <div style="flex:1 1 auto; min-height:0; width:100%; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:2px 2px 18px;">
+      <div style="max-width:720px; margin:0 auto;">
+        ${targetBanner}
+        <div class="card-grid-2 mb-2">
+          ${g.players.map((pl, idx) => {
+            const inf = getPlayer(pl.id);
+            const act = idx === g.turnIdx;
+            return `
+              <div class="order-item" style="border-left:4px solid ${inf.color}; ${act ? `border-color:${inf.color}; background:#141b27;` : ""} ${pl.eliminated ? "opacity:0.4;" : ""}">
+                <div class="row" style="min-width:0;">
+                  ${typeof renderAvatarDot === "function" ? renderAvatarDot(inf, 22) : `<span class="dot" style="background:${inf.color};"></span>`}
+                  <div style="min-width:0;">
+                    <div class="fw-bold text-sm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(inf.name)} ${g.type === "killer" ? `<span class="pill num" style="font-size:10px;">#${pl.number}</span>` : ""}</div>
+                    <div class="text-xs muted num">${g.type === "killer" ? (pl.eliminated ? "Eliminated" : pl.isKiller ? "🔪 KILLER" : "Building lives") : (pl.lastDelta !== null ? `Last: ${pl.lastDelta >= 0 ? "+" : ""}${pl.lastDelta}` : "Ready")}</div>
+                  </div>
+                </div>
+                <div class="fw-black num" style="font-size:20px; font-family:var(--font-display);">${g.type === "killer" ? (pl.eliminated ? "💀" : "❤️".repeat(pl.lives) || "0") : pl.score}</div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+        <div class="card">${modeToggleHTML}${controlsHTML}</div>
+      </div>
+    </div>
+  `;
+
+  if (useBoard && typeof mountInteractiveBoard === "function") {
+    requestAnimationFrame(() => {
+      mountInteractiveBoard(document.getElementById("party-board-box"), {
+        id: "party-board-cv",
+        pins: [],
+        onThrow: (hit) => handlePartyBoardHit(hit)
+      });
+    });
+  }
 }

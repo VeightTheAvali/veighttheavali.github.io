@@ -246,7 +246,7 @@ async function openPublicProfile(targetUid) {
       <div class="sheet-title">
         <span>${profile.handle ? "@" + esc(profile.handle) : esc(profile.name)}</span>
         <div class="row" style="gap:5px;">
-          ${isMe ? `<button class="icon-btn" onclick="openAccountSheet()" title="Account Settings &amp; Sync">${uiIcon("settings", 14)}</button><button class="btn btn-xs btn-primary" onclick="openProfileEditor()">Edit Profile</button>` : ""}
+          ${isMe && !(typeof isBarKioskLocked === "function" && isBarKioskLocked()) ? `<button class="icon-btn" onclick="openAccountSheet()" title="Account Settings &amp; Sync">${uiIcon("settings", 14)}</button><button class="btn btn-xs btn-primary" onclick="openProfileEditor()">Edit Profile</button>` : ""}
           <button class="icon-btn" onclick="closeSheet()">${uiIcon("close", 15)}</button>
         </div>
       </div>

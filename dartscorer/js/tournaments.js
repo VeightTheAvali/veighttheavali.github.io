@@ -538,6 +538,9 @@ function resetTourneyFixture(tourneyId, fixtureId) {
   }
 
   saveState();
+  if (typeof publishTournamentToVenue === "function" && typeof getActiveVenue === "function" && getActiveVenue()) {
+    publishTournamentToVenue(t.id, true);
+  }
   toast("Match result reset", "am");
   render();
 }

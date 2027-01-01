@@ -73,6 +73,8 @@ function confirmDeleteSavedCricket(id) {
     danger: true,
     onConfirm: () => {
       state.savedCricketMatches = (state.savedCricketMatches || []).filter(m => m.id !== id);
+      if (!Array.isArray(state.deletedLiveMatchIds)) state.deletedLiveMatchIds = [];
+      state.deletedLiveMatchIds.push(id);
       if (ui.activeCricketId === id) ui.activeCricketId = null;
       saveState();
       render();
@@ -247,6 +249,7 @@ function startCricketRematch(completedId) {
 }
 
 function finishCricketMatch(m, winnerId) {
+  window.__lastFinishedCricketSnapshot = JSON.parse(JSON.stringify(m));
   m.winnerId = winnerId;
   m.completedAt = Date.now();
   const completed = JSON.parse(JSON.stringify(m));
@@ -285,12 +288,64 @@ function finishCricketMatch(m, winnerId) {
         </tbody>
       </table>
     </div>
-    <div class="grid-2">
+    <div class="grid-2 mb-1">
       <button class="btn btn-primary" onclick="startCricketRematch('${completed.id}')">${uiIcon("repeat", 14)} Rematch</button>
       <button class="btn btn-ghost" onclick="closeSheet(); render();">Done</button>
     </div>
+    ${window.__lastFinishedCricketSnapshot?.id === completed.id ? `<button class="btn btn-xs btn-ghost btn-block mt-1" onclick="undoCricketWinningVisit('${completed.id}')">${uiIcon("undo", 12)} Accidental Finish? Undo Winning Visit</button>` : ""}
   `);
   render();
+}
+
+function undoCricketWinningVisit(completedId) {
+  const snap = window.__lastFinishedCricketSnapshot;
+  if (!snap || snap.id !== completedId) { toast("Cannot undo this Cricket match", "am"); return; }
+  state.completedCricketMatches = (state.completedCricketMatches || []).filter(x => x.id !== completedId);
+  if (!Array.isArray(state.savedCricketMatches)) state.savedCricketMatches = [];
+  state.savedCricketMatches.unshift(snap);
+  ui.activeCricketId = snap.id;
+  window.__lastFinishedCricketSnapshot = null;
+  closeSheet();
+  undoCricketDart();
+}
+
+function openCricketLiveStatsSheet() {
+  const m = getActiveCricket();
+  if (!m) return;
+  openSheet(`
+    <div class="sheet-title"><span>${uiIcon("stats", 15)} Live Cricket Stats</span><button class="icon-btn" onclick="closeSheet()">${uiIcon("close", 15)}</button></div>
+    <div class="table-wrap mb-2">
+      <table class="tbl num">
+        <thead><tr><th>Player</th><th class="r">Pts</th><th class="r">Marks</th><th class="r">Darts</th><th class="r">MPR</th></tr></thead>
+        <tbody>
+          ${m.players.map(pl => {
+            const inf = getPlayer(pl.id);
+            const mpr = pl.totalDarts ? ((pl.totalMarks / pl.totalDarts) * 3).toFixed(2) : "0.00";
+            return `<tr>
+              <td><span class="dot" style="background:${inf.color};margin-right:6px;"></span><strong>${esc(inf.name)}</strong></td>
+              <td class="r">${pl.points}</td>
+              <td class="r">${pl.totalMarks}</td>
+              <td class="r">${pl.totalDarts}</td>
+              <td class="r fw-bold" style="color:var(--accent);">${mpr}</td>
+            </tr>`;
+          }).join("")}
+        </tbody>
+      </table>
+    </div>
+    <div class="card">
+      <div class="card-title"><span>Closed Beds (20–15 &amp; Bull)</span></div>
+      ${m.players.map(pl => {
+        const inf = getPlayer(pl.id);
+        const closed = CRICKET_TARGETS.filter(t => (pl.marks[t] || 0) >= 3);
+        return `
+          <div class="order-item">
+            <span class="fw-bold text-sm" style="color:${inf.color};">${esc(inf.name)}</span>
+            <span class="text-xs num muted">${closed.length}/7 · ${closed.map(t => t === 25 ? "B" : t).join(", ") || "None"}</span>
+          </div>
+        `;
+      }).join("")}
+    </div>
+  `);
 }
 
 function cricketMarkSymbol(count) {
@@ -319,6 +374,8 @@ function confirmAbandonActiveCricket() {
     danger: true,
     onConfirm: () => {
       state.savedCricketMatches = (state.savedCricketMatches || []).filter(x => x.id !== m.id);
+      if (!Array.isArray(state.deletedLiveMatchIds)) state.deletedLiveMatchIds = [];
+      state.deletedLiveMatchIds.push(m.id);
       ui.activeCricketId = null;
       saveState();
       render();
@@ -336,7 +393,11 @@ function renderActiveCricket() {
     <div class="hdr-row">
       <button class="btn btn-xs btn-ghost" onclick="openExitCricketSheet()">← Exit</button>
       <span class="pill pill-am num">Cricket · ${variantLbl}${fmtLbl}</span>
-      <button class="icon-btn" onclick="undoCricketDart()" title="Undo">${uiIcon("undo", 15)}</button>
+      <div class="row" style="gap:5px;">
+        <button class="icon-btn" onclick="openTVSheet()" title="TV Display">${uiIcon("tv", 15)}</button>
+        <button class="icon-btn" onclick="openCricketLiveStatsSheet()" title="Live Cricket Stats">${uiIcon("stats", 15)}</button>
+        <button class="icon-btn" onclick="undoCricketDart()" title="Undo">${uiIcon("undo", 15)}</button>
+      </div>
     </div>
   `;
 

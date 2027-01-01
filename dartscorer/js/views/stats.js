@@ -296,7 +296,7 @@ async function generateMatchCardCanvas(m) {
   const pA = m.players[0], pB = m.players[1] || null;
   const iA = getPlayer(pA.id), iB = pB ? getPlayer(pB.id) : null;
 
-  if (pB) {
+  if (m.players.length === 2 && pB) {
     const scoreA = hasSets ? pA.setsWon : pA.legsWon;
     const scoreB = hasSets ? pB.setsWon : pB.legsWon;
 
@@ -500,8 +500,65 @@ function renderStatsTab() {
       <button class="seg-btn ${f.subTab === "trends" ? "active-em" : ""}" onclick="ui.stats.subTab='trends'; render();">Trends</button>
       <button class="seg-btn ${f.subTab === "h2h" ? "active-em" : ""}" onclick="ui.stats.subTab='h2h'; render();">H2H</button>
       <button class="seg-btn ${f.subTab === "heatmap" ? "active-em" : ""}" onclick="ui.stats.subTab='heatmap'; render();">Heat</button>
+      <button class="seg-btn ${f.subTab === "cricket" ? "active-am" : ""}" onclick="ui.stats.subTab='cricket'; render();">Cricket</button>
     </div>
   `;
+
+  if (f.subTab === "cricket") {
+    const crkAll = (state.completedCricketMatches || []).filter(cm => {
+      if (cutoff && (cm.completedAt || cm.createdAt) < cutoff) return false;
+      if (f.playerId !== "all" && !cm.players.some(p => p.id === f.playerId)) return false;
+      return true;
+    });
+    let cPlayed = 0, cWon = 0, cMarks = 0, cDarts = 0, cHighPts = 0;
+    crkAll.forEach(cm => {
+      const targetPids = f.playerId === "all" ? cm.players.map(p => p.id) : [f.playerId];
+      targetPids.forEach(pid => {
+        const pr = cm.players.find(p => p.id === pid);
+        if (!pr) return;
+        cPlayed++;
+        if (cm.winnerId === pid) cWon++;
+        cMarks += pr.totalMarks || 0;
+        cDarts += pr.totalDarts || 0;
+        if ((pr.points || 0) > cHighPts) cHighPts = pr.points;
+      });
+    });
+    const avgMpr = cDarts ? ((cMarks / cDarts) * 3).toFixed(2) : "0.00";
+    body.innerHTML = `
+      ${subTabsHTML}
+      <div class="card" style="padding:10px;">
+        <select class="select" onchange="ui.stats.playerId=this.value; render();">
+          <option value="all" ${f.playerId === "all" ? "selected" : ""}>All Players</option>
+          ${state.players.map(p => `<option value="${p.id}" ${f.playerId === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}
+        </select>
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi-card"><div class="kpi-lbl">Avg MPR</div><div class="kpi-val num" style="color:var(--amber-text);">${avgMpr}</div><div class="kpi-sub num">${cMarks} marks</div></div>
+        <div class="kpi-card"><div class="kpi-lbl">Win Rate</div><div class="kpi-val num">${cPlayed ? Math.round((cWon / cPlayed) * 100) : 0}%</div><div class="kpi-sub num">${cWon}/${cPlayed} matches</div></div>
+        <div class="kpi-card"><div class="kpi-lbl">High Points</div><div class="kpi-val num">${cHighPts}</div><div class="kpi-sub">Single match</div></div>
+        <div class="kpi-card"><div class="kpi-lbl">Darts Logged</div><div class="kpi-val num">${cDarts}</div><div class="kpi-sub">Cricket total</div></div>
+      </div>
+      <div class="card">
+        <div class="card-title"><span>Recent Cricket Matches</span><span class="pill num">${crkAll.length}</span></div>
+        ${crkAll.length ? crkAll.slice(0, 15).map(cm => {
+          const w = getPlayer(cm.winnerId);
+          const names = cm.players.map(p => esc(getPlayer(p.id).name)).join(" vs ");
+          const vLbl = cm.config?.variant === "cutthroat" ? "Cut-Throat" : "Standard";
+          const scoreLine = cm.players.map(p => `${p.points}p`).join(" – ");
+          return `
+            <div class="order-item">
+              <div style="min-width:0; flex:1;">
+                <div class="fw-bold text-sm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${names}</div>
+                <div class="text-xs muted num">${esc(w.name)} · ${scoreLine} · ${vLbl}</div>
+              </div>
+              <button class="btn btn-xs btn-ghost" onclick="startCricketRematch('${cm.id}')" title="Rematch">${uiIcon("repeat", 13)}</button>
+            </div>
+          `;
+        }).join("") : `<div class="text-xs muted">No completed Cricket matches yet.</div>`}
+      </div>
+    `;
+    return;
+  }
 
   if (f.subTab === "coach") {
     if (typeof analyzeCheckoutWeaknesses !== "function") {
@@ -518,6 +575,7 @@ function renderStatsTab() {
     const pid = f.playerId === "all" ? (state.players[0]?.id || "all") : f.playerId;
     const weak = analyzeCheckoutWeaknesses(pid);
     const clutch = computeClutchAnalytics(pid);
+    const disp = typeof analyze2DDispersion === "function" ? analyze2DDispersion(pid) : { enough: false, sampleCount: 0 };
     const badges = computePlayerBadges(pid);
     const streak = computeActivityStreakDays(pid);
     const unlockedCount = badges.filter(b => b.unlocked).length;
@@ -582,6 +640,27 @@ function renderStatsTab() {
           ${clutch.clutchLegsDiff !== null ? `
             <div class="text-xs muted mt-2 num">Expected Legs: <strong>${clutch.expectedLegs.toFixed(1)}</strong> · Actual: <strong>${clutch.actualLegsWon}</strong> (<strong style="color:${clutch.clutchLegsDiff >= 0 ? "var(--accent)" : "var(--crimson-text)"};">${clutch.clutchLegsDiff >= 0 ? "+" : ""}${clutch.clutchLegsDiff.toFixed(1)} clutch</strong>)</div>
           ` : ""}
+        </div>
+
+        <div class="card tab-span-2">
+          <div class="card-title"><span>2D Dispersion &amp; Smart Aiming Bias</span><span class="pill pill-sky">${disp.enough ? esc(disp.corridor) : "Board Mode"}</span></div>
+          ${disp.enough ? `
+            <div class="row" style="gap:14px; align-items:center; flex-wrap:wrap;">
+              <div style="position:relative; width:74px; height:74px; border-radius:50%; background:var(--surface-inset); border:1.5px solid var(--border-strong); flex-shrink:0;">
+                <div style="position:absolute; left:50%; top:0; bottom:0; width:1px; background:rgba(255,255,255,0.12);"></div>
+                <div style="position:absolute; top:50%; left:0; right:0; height:1px; background:rgba(255,255,255,0.12);"></div>
+                <div style="position:absolute; left:${Math.max(12, Math.min(88, 50 + disp.dx * 160))}%; top:${Math.max(12, Math.min(88, 50 + disp.dy * 160))}%; width:12px; height:12px; border-radius:50%; background:var(--accent); transform:translate(-50%,-50%); box-shadow:0 0 0 ${Math.min(18, Math.round(disp.avgRadius * 48))}px rgba(113,227,237,0.18);"></div>
+              </div>
+              <div style="flex:1; min-width:200px;">
+                <div class="row" style="gap:6px; margin-bottom:4px;">
+                  <strong class="text-sm">${esc(disp.pullLabel)}</strong>
+                  <span class="pill ${disp.tightness >= 65 ? "pill-em" : disp.tightness >= 40 ? "pill-am" : "pill-cr"} num">Grouping ${disp.tightness}/100</span>
+                  <span class="text-xs muted num">(${disp.sampleCount} darts)</span>
+                </div>
+                <div class="text-xs muted" style="line-height:1.45;">${esc(disp.advice)}</div>
+              </div>
+            </div>
+          ` : `<div class="text-xs muted">Log at least 6 throws using the interactive Canvas Dartboard to analyze your 2D grouping radius and aiming drift (${disp.sampleCount}/6 logged).</div>`}
         </div>
 
         <div class="card tab-span-2">

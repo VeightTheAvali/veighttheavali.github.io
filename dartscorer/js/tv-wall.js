@@ -76,13 +76,33 @@ function subscribeTVWallVenue(slug) {
   }
   initCloud().then(({ db }) => {
     if (!tvWallState.active || tvWallState.venueSlug !== slug) return;
-    const ref = db.ref(`venues/${slug}/meta`);
-    const fn = ref.on("value", snap => {
+    const metaRef = db.ref(`venues/${slug}/meta`);
+    const boardsRef = db.ref(`venues/${slug}/boards`);
+    const metaFn = metaRef.on("value", snap => {
       if (!tvWallState.active || tvWallState.venueSlug !== slug) return;
       tvWallState.venueMeta = snap.val() || null;
       renderTVWallView();
     });
-    tvWallState.venueUnsub = () => ref.off("value", fn);
+    const boardsFn = boardsRef.on("value", snap => {
+      if (!tvWallState.active || tvWallState.venueSlug !== slug) return;
+      const bMap = snap.val() || {};
+      const entries = Object.values(bMap)
+        .filter(b => b && b.roomCode)
+        .sort((a, b) => (a.boardNum || 0) - (b.boardNum || 0));
+      entries.forEach(entry => {
+        const code = cleanRoomCode(entry.roomCode);
+        if (code.length >= 4 && !tvWallState.boards.some(b => b.code === code) && tvWallState.boards.length < 4) {
+          addTVWallBoard(code, true);
+        }
+        const bObj = tvWallState.boards.find(b => b.code === code);
+        if (bObj) bObj.tourneyLabel = entry.tourneyName ? `${entry.tourneyName} · ${entry.label || "Board " + entry.boardNum}` : "";
+      });
+      renderTVWallView();
+    });
+    tvWallState.venueUnsub = () => {
+      metaRef.off("value", metaFn);
+      boardsRef.off("value", boardsFn);
+    };
   }).catch(() => {});
 }
 
@@ -211,6 +231,28 @@ function renderTVWallTile(board, idx) {
                   <span class="leg-badge" style="--p-accent:${col};"><span class="lbl">L</span>${pl.legsWon || 0}</span>
                 </div>
                 <div class="tv-wall-score">${scoreVal}</div>
+              </div>
+            </div>
+          `;
+        }).join("")}
+      </div>
+    `;
+  } else if (p && p.status === "cricket" && p.cricket && Array.isArray(p.cricket.players)) {
+    const cr = p.cricket;
+    bodyHTML = `
+      <div class="tv-wall-players">
+        ${cr.players.slice(0, 4).map((pl, pIdx) => {
+          const isAct = pIdx === cr.currentTurnIndex;
+          const col = safeHexColor(pl.color, "#71e3ed");
+          const closed = [20, 19, 18, 17, 16, 15, 25].filter(t => (pl.marks?.[t] || 0) >= 3);
+          return `
+            <div class="tv-wall-prow ${isAct ? "active" : ""}" style="--p-accent:${col};">
+              <div class="tv-wall-pinfo">
+                <div class="tv-wall-pname"><span class="dot" style="background:${col};width:10px;height:10px;"></span><span>${esc(pl.name)}</span></div>
+                <div class="tv-wall-pmeta num"><span>MPR ${pl.mpr || "0.0"}</span><span>Closed ${closed.length}/7</span></div>
+              </div>
+              <div class="tv-wall-pscore-col num">
+                <div class="tv-wall-score">${pl.points || 0}</div>
               </div>
             </div>
           `;

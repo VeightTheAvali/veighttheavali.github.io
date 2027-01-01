@@ -174,17 +174,37 @@ function startLiveSyncListener(db, uid) {
       const cloudObj = JSON.parse(raw);
       if (!cloudObj || cloudObj.deviceId === CLOUD_DEVICE_ID) return;
       const prevActiveId = ui.activeMatchId;
+      const prevActiveCrkId = ui.activeCricketId;
+      const prevMatch = prevActiveId ? (state.savedMatches || []).find(m => m.id === prevActiveId) : null;
+      const prevSig = prevMatch ? `${prevMatch.updatedAt || 0}:${(prevMatch.visits || []).length}` : "";
+
       mergeLocalAndCloudState(cloudObj);
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      if (prevActiveId && !state.savedMatches.some(m => m.id === prevActiveId)) {
-        const done = state.completedMatches.find(m => m.id === prevActiveId);
-        ui.activeMatchId = null;
-        ui.visitDarts = [];
-        ui.keypadBuf = "";
-        if (done) toast(`Match finished on another device — ${getPlayer(done.winnerId).name} wins!`, "em");
-        else toast("Match ended on another device", "am");
+
+      if (prevActiveId) {
+        const curMatch = (state.savedMatches || []).find(m => m.id === prevActiveId);
+        if (!curMatch) {
+          const done = state.completedMatches.find(m => m.id === prevActiveId);
+          ui.activeMatchId = null;
+          ui.visitDarts = [];
+          ui.keypadBuf = "";
+          if (done) toast(`Match finished on another device — ${getPlayer(done.winnerId).name} wins!`, "em");
+          else toast("Match ended on another device", "am");
+        } else if (`${curMatch.updatedAt || 0}:${(curMatch.visits || []).length}` !== prevSig) {
+          ui.visitDarts = [];
+          ui.keypadBuf = "";
+        }
       }
-      if (!ui.tv.isTVMode) render();
+      if (prevActiveCrkId && !(state.savedCricketMatches || []).some(m => m.id === prevActiveCrkId)) {
+        ui.activeCricketId = null;
+        toast("Cricket match ended on another device", "am");
+      }
+
+      const activeTag = (document.activeElement?.tagName || "").toUpperCase();
+      const editingInput = activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT";
+      const modalOpen = !!(document.getElementById("sheet-root")?.innerHTML || document.getElementById("confirm-root")?.innerHTML);
+      const draggingLoupe = typeof activeLoupeEl !== "undefined" && !!activeLoupeEl;
+      if (!ui.tv.isTVMode && !editingInput && !modalOpen && !draggingLoupe) render();
     } catch (_) {}
   };
   ref.on("value", handler);
@@ -1561,14 +1581,15 @@ async function onSignedInUser(fbUser) {
       try {
         const cloudObj = JSON.parse(dataSnap.val());
         if (switchedAccount) {
-          state.players = Array.isArray(cloudObj.players) && cloudObj.players.length ? cloudObj.players : createDefaultState().players;
+          state.players = Array.isArray(cloudObj.players) && cloudObj.players.length ? cloudObj.players : defaultState().players;
           state.archivedPlayers = Array.isArray(cloudObj.archivedPlayers) ? cloudObj.archivedPlayers : [];
           state.completedMatches = Array.isArray(cloudObj.completedMatches) ? cloudObj.completedMatches : [];
           state.completedCricketMatches = Array.isArray(cloudObj.completedCricketMatches) ? cloudObj.completedCricketMatches : [];
           state.practiceHistory = Array.isArray(cloudObj.practiceHistory) ? cloudObj.practiceHistory : [];
           state.tournaments = Array.isArray(cloudObj.tournaments) ? cloudObj.tournaments : [];
-          state.savedMatches = [];
-          state.savedCricketMatches = [];
+          state.savedMatches = Array.isArray(cloudObj.savedMatches) ? cloudObj.savedMatches : [];
+          state.savedCricketMatches = Array.isArray(cloudObj.savedCricketMatches) ? cloudObj.savedCricketMatches : [];
+          state.deletedLiveMatchIds = Array.isArray(cloudObj.deletedLiveMatchIds) ? cloudObj.deletedLiveMatchIds : [];
           state.koth = null;
           if (typeof resetPlayerSelections === "function") resetPlayerSelections();
         } else {
@@ -1578,7 +1599,7 @@ async function onSignedInUser(fbUser) {
         console.error("Failed to parse cloud syncData:", e);
       }
     } else if (switchedAccount) {
-      const fresh = createDefaultState();
+      const fresh = defaultState();
       state.players = fresh.players;
       state.archivedPlayers = [];
       state.completedMatches = [];

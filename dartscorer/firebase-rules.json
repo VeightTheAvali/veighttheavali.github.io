@@ -45,6 +45,16 @@
           "$matchId": {
             ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (!data.exists() || root.child('handles').child('veight').val() === auth.uid || root.child('venues').child($slug).child('meta/ownerUid').val() === auth.uid)"
           }
+        },
+        "tournaments": {
+          "$tourneyId": {
+            ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous'"
+          }
+        },
+        "boards": {
+          "$boardNum": {
+            ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous'"
+          }
         }
       }
     },

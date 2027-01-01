@@ -247,7 +247,7 @@ function renderDBDZone(tz) {
 function renderBoardZone(tz, m, live) {
   const actInfo = getPlayer(m.players[m.currentTurnIndex].id);
   const hintsMode = ui.settings?.coachHints || "all";
-  const co = live.startedIn && hintsMode === "all" ? getCheckout(live.score, live.dartsLeft, m.config.outMode, actInfo) : null;
+  const co = live.startedIn && hintsMode !== "off" ? getCheckout(live.score, live.dartsLeft, m.config.outMode, actInfo) : null;
   const hl = co ? parseTargetHighlight(co) : null;
   const pins = ui.visitDarts.filter(d => typeof d.x === "number" && typeof d.y === "number");
   const pendingConfirm = ui.visitDarts.length >= 3;
@@ -262,11 +262,13 @@ function renderBoardZone(tz, m, live) {
       </div>
     ` : ""}
     <div class="board-wrap" id="live-board-box"></div>
-    <div class="dbd-actions" style="grid-template-columns:1fr 1fr 1fr;">
-      <button style="color:var(--crimson-text);" onclick="recordDart({label:'MISS',base:0,mult:0,points:0},'board')">MISS</button>
-      <button onclick="undoOneDart()">${uiIcon("undo", 13)} Undo</button>
-      <button style="background:var(--emerald-bg);border-color:var(--emerald-bd);color:var(--emerald-text);" onclick="submitCurrentVisitManual()">Submit</button>
-    </div>
+    ${!pendingConfirm ? `
+      <div class="dbd-actions" style="grid-template-columns:1fr 1fr 1fr;">
+        <button style="color:var(--crimson-text);" onclick="recordDart({label:'MISS',base:0,mult:0,points:0},'board')">MISS</button>
+        <button onclick="undoOneDart()">${uiIcon("undo", 13)} Undo</button>
+        <button style="background:var(--emerald-bg);border-color:var(--emerald-bd);color:var(--emerald-text);" onclick="submitCurrentVisitManual()">Submit</button>
+      </div>
+    ` : ""}
   `;
 
   requestAnimationFrame(() => {
@@ -353,7 +355,7 @@ function openMatchOptionsSheet() {
       <div class="switch ${m.config.alternateThrow ? "on" : ""}" onclick="getActiveMatch().config.alternateThrow=!getActiveMatch().config.alternateThrow; saveState(); openMatchOptionsSheet();"></div>
     </div>
     <div class="divider"></div>
-    <button class="btn btn-sm btn-ghost btn-block mb-2" onclick="closeSheet(); openAppSettingsSheet();">${uiIcon("settings", 14)} App Settings &amp; Theme</button>
+    ${!(typeof isBarKioskLocked === "function" && isBarKioskLocked()) ? `<button class="btn btn-sm btn-ghost btn-block mb-2" onclick="closeSheet(); openAppSettingsSheet();">${uiIcon("settings", 14)} App Settings &amp; Theme</button>` : ""}
     <button class="btn btn-sm btn-block mb-2" onclick="closeSheet(); openTVSheet();">${uiIcon("tv", 14)} TV Display</button>
     ${typeof window !== "undefined" && window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches ? `<button class="btn btn-sm btn-ghost btn-block mb-2" onclick="closeSheet(); openKeyboardShortcutsSheet();">${uiIcon("keyboard", 14)} Keyboard Shortcuts (?)</button>` : ""}
     <button class="btn btn-sm btn-primary btn-block" onclick="closeSheet();">Done</button>

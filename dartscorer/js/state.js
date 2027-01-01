@@ -3,7 +3,7 @@
 /* ============================================================================
    1. CONSTANTS, STORAGE & INITIAL STATE
    ============================================================================ */
-const APP_VERSION = "2.13.1";
+const APP_VERSION = "2.14.0";
 const STORAGE_KEY = "ochepro_state_v4";
 const UI_PREFS_KEY = "ochepro_ui_prefs_v1";
 const ACCOUNT_META_KEY = "ochepro_account_meta_v1";
@@ -106,6 +106,8 @@ function defaultState() {
     completedMatches: [],
     savedCricketMatches: [],
     completedCricketMatches: [],
+    deletedLiveMatchIds: [],
+    savedPartyGame: null,
     tournaments: [],
     practiceHistory: [],
     koth: null
@@ -126,6 +128,8 @@ function loadState() {
         completedMatches: Array.isArray(parsed.completedMatches) ? parsed.completedMatches : [],
         savedCricketMatches: Array.isArray(parsed.savedCricketMatches) ? parsed.savedCricketMatches : [],
         completedCricketMatches: Array.isArray(parsed.completedCricketMatches) ? parsed.completedCricketMatches : [],
+        deletedLiveMatchIds: Array.isArray(parsed.deletedLiveMatchIds) ? parsed.deletedLiveMatchIds : [],
+        savedPartyGame: parsed.savedPartyGame && typeof parsed.savedPartyGame === "object" ? parsed.savedPartyGame : null,
         tournaments: Array.isArray(parsed.tournaments) ? parsed.tournaments : [],
         practiceHistory: Array.isArray(parsed.practiceHistory) ? parsed.practiceHistory : [],
         koth: parsed.koth && typeof parsed.koth === "object" ? parsed.koth : null

@@ -365,6 +365,9 @@ function finishMatch(m, winnerId) {
 
   if (completed.meta && completed.meta.tourneyId) {
     applyTournamentMatchResult(completed);
+    if (typeof publishTournamentToVenue === "function" && typeof getActiveVenue === "function" && getActiveVenue()) {
+      publishTournamentToVenue(completed.meta.tourneyId, true);
+    }
   }
   if (completed.meta && completed.meta.koth && typeof applyKothMatchResult === "function") {
     applyKothMatchResult(completed);

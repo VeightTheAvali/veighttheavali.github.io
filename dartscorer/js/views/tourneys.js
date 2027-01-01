@@ -194,6 +194,7 @@ function renderTourneysTab() {
               <button class="btn btn-xs btn-primary" onclick="launchTourneyFixture('${t.id}','${fx.id}',false)">Play</button>
               <button class="btn btn-xs btn-amber" onclick="launchTourneyFixture('${t.id}','${fx.id}',true)">Bull</button>
             </div>
+            ${typeof getActiveVenue === "function" && getActiveVenue() ? `<button class="btn btn-xs btn-ghost btn-block mt-1" style="font-size:10.5px; padding:3px 6px;" onclick="openDispatchBoardSheet('${t.id}','${fx.id}')">📺 Send to Board 1–4</button>` : ""}
           ` : ""}
         </div>
       `;
@@ -277,7 +278,10 @@ function renderTourneysTab() {
           <div class="fw-black" style="font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(t.name)}</div>
           <div class="text-xs muted">${typeLbl}</div>
         </div>
-        <button class="btn btn-xs btn-danger" onclick="confirmDeleteTournament('${t.id}')">Del</button>
+        <div class="row" style="gap:5px;">
+          ${typeof getActiveVenue === "function" && getActiveVenue() ? `<button class="btn btn-xs btn-primary" onclick="publishTournamentToVenue('${t.id}')">☁️ Sync Venue</button>` : ""}
+          <button class="btn btn-xs btn-danger" onclick="confirmDeleteTournament('${t.id}')">Del</button>
+        </div>
       </div>
       ${champBannerHTML}
       ${contentHTML}

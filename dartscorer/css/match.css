@@ -996,8 +996,9 @@
 html[data-handed="left"] .kp-grid .kp-ok { order: 1; }
 html[data-handed="left"] .kp-grid .kp-clr { order: 3; }
 html[data-handed="left"] .kp-grid .kp-btn:nth-child(11) { order: 2; }
-html[data-handed="left"] .dbd-actions { flex-direction: row-reverse; }
-@media (min-width: 900px) and (orientation: landscape) {
+html[data-handed="left"] .dbd-actions { direction: rtl; }
+html[data-handed="left"] .dbd-actions > * { direction: ltr; }
+@media (min-width: 840px) and (min-height: 460px) and (orientation: landscape), (min-width: 1024px) {
   html[data-handed="left"] .match-layout {
     direction: rtl;
   }

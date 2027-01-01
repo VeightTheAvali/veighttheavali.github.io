@@ -5,7 +5,8 @@ function renderPlayTab() {
   const s = ui.setup;
   const body = document.getElementById("shell-body");
   const savedCrk = state.savedCricketMatches || [];
-  const totalSaved = state.savedMatches.length + savedCrk.length;
+  const savedParty = state.savedPartyGame && !state.savedPartyGame.winnerId ? state.savedPartyGame : null;
+  const totalSaved = state.savedMatches.length + savedCrk.length + (savedParty ? 1 : 0);
   const isCricket = s.gameMode === "cricket";
   const isParty = s.gameMode === "party";
   const isTeams = s.playFormat === "teams";
@@ -49,6 +50,18 @@ function renderPlayTab() {
             </div>
           `;
         }).join("")}
+        ${savedParty ? `
+          <div class="order-item">
+            <div style="min-width:0;flex:1;">
+              <div class="fw-bold text-sm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><span class="pill pill-am" style="padding:0 5px;font-size:10px;margin-right:4px;">PARTY</span>${esc(savedParty.type === "shanghai" ? "Shanghai" : savedParty.type === "killer" ? "Killer" : "Halve-It")} · Round ${savedParty.round}</div>
+              <div class="text-xs muted num">${savedParty.players.map(p => esc(getPlayer(p.id).name)).join(", ")}</div>
+            </div>
+            <div class="row" style="gap:5px;flex-shrink:0;">
+              <button class="btn btn-xs btn-amber" onclick="resumeSavedPartyGame()">Resume</button>
+              <button class="btn btn-xs btn-danger" onclick="deleteSavedPartyGame()">✕</button>
+            </div>
+          </div>
+        ` : ""}
       </div>
     </div>
   ` : "";
@@ -87,6 +100,18 @@ function renderPlayTab() {
           <div class="text-xs muted num">${lastDone.config.startScore} · ${lastDone.config.formatType === "bestOf" ? "BO" : "FT"}${lastDone.config.legsTarget}L${lastDone.config.setsTarget > 1 ? `/${lastDone.config.setsTarget}S` : ""}</div>
         </div>
         <button class="btn btn-sm btn-primary" onclick="startRematch('${lastDone.id}')">${uiIcon("repeat", 13)} Replay</button>
+        ${savedParty ? `
+          <div class="order-item">
+            <div style="min-width:0;flex:1;">
+              <div class="fw-bold text-sm" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><span class="pill pill-am" style="padding:0 5px;font-size:10px;margin-right:4px;">PARTY</span>${esc(savedParty.type === "shanghai" ? "Shanghai" : savedParty.type === "killer" ? "Killer" : "Halve-It")} · Round ${savedParty.round}</div>
+              <div class="text-xs muted num">${savedParty.players.map(p => esc(getPlayer(p.id).name)).join(", ")}</div>
+            </div>
+            <div class="row" style="gap:5px;flex-shrink:0;">
+              <button class="btn btn-xs btn-amber" onclick="resumeSavedPartyGame()">Resume</button>
+              <button class="btn btn-xs btn-danger" onclick="deleteSavedPartyGame()">✕</button>
+            </div>
+          </div>
+        ` : ""}
       </div>
     </div>
   ` : "";

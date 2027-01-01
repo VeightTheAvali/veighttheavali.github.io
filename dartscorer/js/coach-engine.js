@@ -361,3 +361,73 @@ function renderRollingFormHTML(playerId, limit = 5) {
     : "";
   return `<span class="form-strip" title="Last ${f.results.length} matches · Recent 3DA ${f.recentAvg.toFixed(1)} vs Career ${f.careerAvg.toFixed(1)}">${dots}${deltaBit}</span>`;
 }
+
+/* --- 4. 2D DISPERSION & SMART AIMING BIAS COACH --- */
+function analyze2DDispersion(playerId) {
+  const pts = [];
+  (state.completedMatches || []).forEach(m => {
+    const has = playerId === "all" || (m.players || []).some(p => p.id === playerId);
+    if (!has) return;
+    (m.visits || []).forEach(v => {
+      if (playerId !== "all" && v.playerId !== playerId) return;
+      (v.darts || []).forEach(d => {
+        if (typeof d.x === "number" && typeof d.y === "number") {
+          pts.push({ x: d.x, y: d.y, label: d.label || "", base: d.base || 0 });
+        }
+      });
+    });
+  });
+
+  if (pts.length < 6) {
+    return { sampleCount: pts.length, enough: false };
+  }
+
+  // Focus on scoring throws near the 20/5/1 corridor (top wedge) for true T20 bias; fallback to all throws
+  const t20Center = typeof getTargetCenterXY === "function" ? getTargetCenterXY("T20") : { x: 0, y: -0.47 };
+  const topCorridor = pts.filter(p => p.base === 20 || p.base === 5 || p.base === 1);
+  const sample = topCorridor.length >= 6 ? topCorridor : pts;
+  const refCenter = topCorridor.length >= 6 ? t20Center : { x: 0, y: 0 };
+
+  let sumDx = 0, sumDy = 0;
+  sample.forEach(p => {
+    sumDx += (p.x - refCenter.x);
+    sumDy += (p.y - refCenter.y);
+  });
+  const dx = sumDx / sample.length;
+  const dy = sumDy / sample.length;
+
+  let sumR = 0;
+  sample.forEach(p => {
+    sumR += Math.hypot(p.x - (refCenter.x + dx), p.y - (refCenter.y + dy));
+  });
+  const avgRadius = sumR / sample.length; // normalized board radius (0..1)
+  const tightness = Math.max(0, Math.min(100, Math.round(100 - avgRadius * 240)));
+
+  const hPull = dx < -0.04 ? "left" : dx > 0.04 ? "right" : "";
+  const vPull = dy < -0.04 ? "high" : dy > 0.04 ? "low" : "";
+  const pullLabel = (!hPull && !vPull)
+    ? "Centered on target"
+    : `Pulling ${[vPull, hPull].filter(Boolean).join("-")}`;
+
+  let advice = "Grouping is balanced — stay on T20 and use T19 cover if blocked.";
+  if (topCorridor.length >= 6) {
+    if (dx > 0.05) advice = "Drifting right into S1 — shift aim to the left wire of T20 or step slightly left on the oche.";
+    else if (dx < -0.05) advice = "Pulling left into S5 — aim at the right edge of T20 and keep your follow-through straight.";
+    else if (dy > 0.055) advice = "Dropping low into fat S20 — raise release point slightly and aim at the top wire of T20.";
+    else if (dy < -0.055) advice = "Pushing high above the treble bed — aim at the bottom wire of T20 to catch the bed.";
+    else if (avgRadius > 0.24) advice = "Wide vertical/horizontal spread — prioritize rhythmic release over chasing tight cover shots.";
+    else if (tightness >= 70) advice = "Elite tight grouping! Use T19 cover aggressively whenever dart 1 sits in the T20 bed.";
+  }
+
+  return {
+    enough: true,
+    sampleCount: sample.length,
+    corridor: topCorridor.length >= 6 ? "T20 Corridor" : "Full Board",
+    dx: Number(dx.toFixed(3)),
+    dy: Number(dy.toFixed(3)),
+    avgRadius: Number(avgRadius.toFixed(3)),
+    tightness,
+    pullLabel,
+    advice
+  };
+}
