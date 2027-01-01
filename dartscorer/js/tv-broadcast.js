@@ -17,6 +17,7 @@ function applyTVBackgroundClasses() {
   document.body.classList.toggle("tv-bg-transparent", isTransparent);
   if (root) {
     root.dataset.hudPos = ui.tv.hudPos || "br";
+    root.classList.toggle("tv-is-hud", ui.tv.layout === "hud");
     root.classList.remove("hud-bg-dark", "hud-bg-chroma", "hud-bg-stage", "hud-bg-transparent");
     if (ui.tv.layout === "hud") {
       root.classList.add("hud-bg-" + (ui.tv.hudBg || "dark"));
@@ -1533,20 +1534,24 @@ function drawTVView(root) {
             ${upcoming.map((idx, pos) => {
               const pl = m.players[idx];
               const st = m.stats[pl.id] || { avg3: 0 };
+              const nextSc = p.status === "finished" ? (pl.id === p.winner?.id ? "WIN" : pl.legsWon + "L") : pl.liveScore;
               return `
                 <div class="tv-next-card" style="--p-accent:${pl.color};">
-                  <div class="row-between">
-                    <div class="row" style="font-size:clamp(14px,1.5vw,22px); font-weight:800;">
-                      ${pos === 0 ? `<span class="pill pill-am">NEXT</span>` : ""}
-                      <span class="dot" style="background:${pl.color};"></span>
-                      <span>${esc(pl.name)}</span>
-                      ${idx === m.legStarterIndex ? `<span class="starter-mark" title="Threw first"></span>` : ""}
+                  <div class="tv-next-head">
+                    <div class="tv-next-name">
+                      ${pos === 0 ? `<span class="pill pill-am" style="flex-shrink:0;">NEXT</span>` : ""}
+                      <span class="dot" style="background:${pl.color}; flex-shrink:0;"></span>
+                      <span class="tv-next-nametxt">${esc(pl.name)}</span>
+                      ${idx === m.legStarterIndex ? `<span class="starter-mark" style="flex-shrink:0;" title="Threw first"></span>` : ""}
                     </div>
-                    <span class="leg-badge num" style="--p-accent:${pl.color};"><span class="lbl">L</span>${pl.legsWon}</span>
+                    <span class="leg-badge num" style="--p-accent:${pl.color}; flex-shrink:0;"><span class="lbl">L</span>${pl.legsWon}</span>
                   </div>
-                  <div class="row-between mt-1 num">
-                    <span style="font-size:clamp(2rem,4vw,3.4rem); font-weight:900; line-height:1;">${pl.liveScore}</span>
-                    <span class="muted" style="font-size:clamp(12px,1.1vw,16px);">3DA <strong>${st.avg3.toFixed(1)}</strong></span>
+                  <div class="tv-next-hero num">
+                    <span class="tv-next-score">${nextSc}</span>
+                  </div>
+                  <div class="tv-next-foot num">
+                    <span>3DA <strong>${st.avg3.toFixed(1)}</strong></span>
+                    <span>Last <strong>${pl.lastVisit !== null && pl.lastVisit !== undefined ? pl.lastVisit : "—"}</strong></span>
                   </div>
                 </div>
               `;
@@ -1590,20 +1595,21 @@ function drawTVView(root) {
       `;
     } else {
       const is2P = m.players.length === 2;
+      const isMulti = m.players.length > 2;
       const pA = m.players[0], pB = m.players[1];
       const sA = m.stats[pA.id], sB = is2P ? m.stats[pB.id] : null;
-      const sAct = m.stats[actPl.id];
+      const sAct = m.stats[actPl.id] || { avg3: 0, legAvg: 0, first9Avg: 0, coPct: 0, coHits: 0, coAtt: 0, c180: 0, c140: 0, c100: 0, c80: 0, c60: 0, highVisit: 0, highCo: 0, bestLegDarts: 0, recentVisits: [] };
 
       const h2h = (lbl, v1, v2, d1, d2) => {
         const mx = Math.max(0.0001, v1, v2);
         return `
-          <div class="h2h-row" style="padding:5px 0;">
-            <div class="h2h-top num" style="font-size:clamp(12px,1.2vw,16px);">
+          <div class="h2h-row">
+            <div class="h2h-top num">
               <span style="color:${pA.color};">${d1}</span>
-              <span class="h2h-lbl" style="font-size:clamp(11px,1vw,14px);">${lbl}</span>
+              <span class="h2h-lbl">${lbl}</span>
               <span style="color:${pB.color};">${d2}</span>
             </div>
-            <div class="h2h-bars" style="height:6px;">
+            <div class="h2h-bars">
               <div class="h2h-track-l"><div class="h2h-fill" style="width:${(v1 / mx) * 100}%; background:${pA.color};"></div></div>
               <div class="h2h-track-r"><div class="h2h-fill" style="width:${(v2 / mx) * 100}%; background:${pB.color};"></div></div>
             </div>
@@ -1611,24 +1617,88 @@ function drawTVView(root) {
         `;
       };
 
-      const statRowsHTML = is2P ? `
-        ${h2h("Match 3-Dart Avg", sA.avg3, sB.avg3, sA.avg3.toFixed(1), sB.avg3.toFixed(1))}
-        ${h2h("Current Leg Avg", sA.legAvg, sB.legAvg, sA.legAvg.toFixed(1), sB.legAvg.toFixed(1))}
-        ${h2h("First 9-Dart Avg", sA.first9Avg, sB.first9Avg, sA.first9Avg.toFixed(1), sB.first9Avg.toFixed(1))}
-        ${h2h("Checkout %", sA.coPct, sB.coPct, `${sA.coPct.toFixed(0)}% (${sA.coHits}/${sA.coAtt})`, `${sB.coPct.toFixed(0)}% (${sB.coHits}/${sB.coAtt})`)}
-        ${h2h("180s / 140+ / 100+", sA.c100, sB.c100, `${sA.c180} / ${sA.c140} / ${sA.c100}`, `${sB.c180} / ${sB.c140} / ${sB.c100}`)}
-        ${h2h("Highest Visit / CO", sA.highVisit, sB.highVisit, `${sA.highVisit} / ${sA.highCo || "—"}`, `${sB.highVisit} / ${sB.highCo || "—"}`)}
-        ${h2h("Holds / Breaks", sA.breaks + sA.holds, sB.breaks + sB.holds, `${sA.holds}H / ${sA.breaks}B`, `${sB.holds}H / ${sB.breaks}B`)}
-      ` : `
-        <div class="kpi-grid" style="margin:0;">
-          <div class="kpi-card"><div class="kpi-lbl">Match 3DA</div><div class="kpi-val num" style="color:${actPl.color};">${sAct.avg3.toFixed(1)}</div></div>
-          <div class="kpi-card"><div class="kpi-lbl">Current Leg Avg</div><div class="kpi-val num">${sAct.legAvg.toFixed(1)}</div></div>
-          <div class="kpi-card"><div class="kpi-lbl">First 9 Avg</div><div class="kpi-val num">${sAct.first9Avg.toFixed(1)}</div></div>
-          <div class="kpi-card"><div class="kpi-lbl">Checkout %</div><div class="kpi-val num" style="color:var(--amber);">${sAct.coPct.toFixed(1)}%</div></div>
-          <div class="kpi-card"><div class="kpi-lbl">180 / 140+ / 100+</div><div class="kpi-val num" style="font-size:18px;">${sAct.c180} / ${sAct.c140} / ${sAct.c100}</div></div>
-          <div class="kpi-card"><div class="kpi-lbl">High Visit / CO</div><div class="kpi-val num" style="font-size:18px;">${sAct.highVisit} / ${sAct.highCo || "—"}</div></div>
+      const actKpiHTML = `
+        <div class="tv-kpi-grid ${isMulti ? "compact" : ""}">
+          <div class="tv-kpi-card"><div class="tv-kpi-lbl">Match 3DA</div><div class="tv-kpi-val num" style="color:${actPl.color};">${sAct.avg3.toFixed(1)}</div><div class="tv-kpi-sub num">${sAct.dts || 0} darts</div></div>
+          <div class="tv-kpi-card"><div class="tv-kpi-lbl">Current Leg</div><div class="tv-kpi-val num">${sAct.legAvg.toFixed(1)}</div><div class="tv-kpi-sub num">${actPl.legDartsLive ?? sAct.legDarts ?? 0}d in leg</div></div>
+          <div class="tv-kpi-card"><div class="tv-kpi-lbl">First 9 Avg</div><div class="tv-kpi-val num">${sAct.first9Avg.toFixed(1)}</div><div class="tv-kpi-sub num">Opening 9</div></div>
+          <div class="tv-kpi-card"><div class="tv-kpi-lbl">Checkout %</div><div class="tv-kpi-val num" style="color:var(--amber);">${sAct.coPct.toFixed(0)}%</div><div class="tv-kpi-sub num">${sAct.coHits || 0} / ${sAct.coAtt || 0}</div></div>
+          <div class="tv-kpi-card"><div class="tv-kpi-lbl">180 / 140+ / 100+</div><div class="tv-kpi-val num">${sAct.c180} / ${sAct.c140} / ${sAct.c100}</div><div class="tv-kpi-sub num">60+: ${(sAct.c60 || 0) + (sAct.c80 || 0) + (sAct.c100 || 0)}</div></div>
+          <div class="tv-kpi-card"><div class="tv-kpi-lbl">High Visit / CO</div><div class="tv-kpi-val num">${sAct.highVisit} / ${sAct.highCo || "—"}</div><div class="tv-kpi-sub num">${sAct.bestLegDarts ? `Best: ${sAct.bestLegDarts}d` : "Best leg: —"}</div></div>
         </div>
       `;
+
+      let statRowsHTML = "";
+      if (is2P) {
+        statRowsHTML = `
+          <div class="tv-h2h-list">
+            ${h2h("Match 3-Dart Avg", sA.avg3, sB.avg3, sA.avg3.toFixed(1), sB.avg3.toFixed(1))}
+            ${h2h("Current Leg Avg", sA.legAvg, sB.legAvg, sA.legAvg.toFixed(1), sB.legAvg.toFixed(1))}
+            ${h2h("First 9-Dart Avg", sA.first9Avg, sB.first9Avg, sA.first9Avg.toFixed(1), sB.first9Avg.toFixed(1))}
+            ${h2h("Checkout %", sA.coPct, sB.coPct, `${sA.coPct.toFixed(0)}% (${sA.coHits}/${sA.coAtt})`, `${sB.coPct.toFixed(0)}% (${sB.coHits}/${sB.coAtt})`)}
+            ${h2h("180s / 140+ / 100+", sA.c100, sB.c100, `${sA.c180} / ${sA.c140} / ${sA.c100}`, `${sB.c180} / ${sB.c140} / ${sB.c100}`)}
+            ${h2h("Highest Visit / CO", sA.highVisit, sB.highVisit, `${sA.highVisit} / ${sA.highCo || "—"}`, `${sB.highVisit} / ${sB.highCo || "—"}`)}
+            ${h2h("Holds / Breaks", sA.breaks + sA.holds, sB.breaks + sB.holds, `${sA.holds}H / ${sA.breaks}B`, `${sB.holds}H / ${sB.breaks}B`)}
+          </div>
+        `;
+      } else if (isMulti) {
+        const maxAvg = Math.max(1, ...m.players.map(pl => m.stats[pl.id]?.avg3 || 0));
+        const hasSets = m.config.setsTarget > 1;
+        statRowsHTML = `
+          <div class="tv-an-wrap">
+            <div class="tv-an-table-wrap">
+              <table class="tv-an-table num">
+                <thead>
+                  <tr>
+                    <th>Player</th>
+                    <th class="r">Rem</th>
+                    <th class="c">${hasSets ? "S / L" : "Legs"}</th>
+                    <th class="r">3DA</th>
+                    <th class="r">First 9</th>
+                    <th class="r">CO %</th>
+                    <th class="r">100+</th>
+                    <th class="r">High</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${m.players.map((pl, i) => {
+                    const st = m.stats[pl.id] || { avg3: 0, first9Avg: 0, coPct: 0, c180: 0, c100: 0, highVisit: 0 };
+                    const isAct = i === actIdx;
+                    const barW = st.avg3 > 0 ? Math.max(6, Math.round((st.avg3 / maxAvg) * 100)) : 0;
+                    return `
+                      <tr class="${isAct ? "active" : ""}" style="--p-accent:${pl.color};">
+                        <td class="tv-an-pname"><span class="dot" style="background:${pl.color}; flex-shrink:0;"></span><span>${esc(pl.name)}</span></td>
+                        <td class="r tv-an-rem">${pl.liveScore}</td>
+                        <td class="c">${hasSets ? `${pl.setsWon}-${pl.legsWon}` : pl.legsWon}</td>
+                        <td class="r">
+                          <strong>${st.avg3.toFixed(1)}</strong>
+                          <div class="tv-an-bar"><span style="width:${barW}%; background:${pl.color};"></span></div>
+                        </td>
+                        <td class="r">${st.first9Avg.toFixed(1)}</td>
+                        <td class="r">${st.coPct.toFixed(0)}%</td>
+                        <td class="r">${st.c100}${st.c180 ? ` <span class="pill pill-am" style="padding:0 4px;font-size:9.5px;">${st.c180}×180</span>` : ""}</td>
+                        <td class="r">${st.highVisit || "—"}</td>
+                      </tr>
+                    `;
+                  }).join("")}
+                </tbody>
+              </table>
+            </div>
+            <div class="tv-an-subhdr"><span>AT THE OCHE · <strong style="color:${actPl.color};">${esc(actPl.name)}</strong></span>${sAct.recentVisits?.length ? `<span class="tv-an-recent num">Last: ${sAct.recentVisits.slice(0, 5).map(v => v.isBust ? "BUST" : v.points).join(" · ")}</span>` : ""}</div>
+            ${actKpiHTML}
+          </div>
+        `;
+      } else {
+        statRowsHTML = `
+          <div class="tv-an-wrap">
+            ${actKpiHTML}
+            <div class="tv-an-subhdr">
+              <span>RECENT VISITS</span>
+              <span class="num">${sAct.recentVisits?.length ? sAct.recentVisits.slice(0, 8).map(v => v.isBust ? "BUST" : v.points).join(" · ") : "No visits thrown yet"}</span>
+            </div>
+          </div>
+        `;
+      }
 
       stageHTML = `
         <div class="tv-stage with-stats">
@@ -1637,7 +1707,7 @@ function drawTVView(root) {
             <div class="tv-panel">
               <div class="tv-panel-title">
                 <span>Live Match Analytics</span>
-                ${is2P ? `<span class="num"><span style="color:${pA.color};">${esc(pA.name)}</span> vs <span style="color:${pB.color};">${esc(pB.name)}</span></span>` : `<span style="color:${actPl.color};">${esc(actPl.name)}</span>`}
+                ${is2P ? `<span class="num"><span style="color:${pA.color};">${esc(pA.name)}</span> vs <span style="color:${pB.color};">${esc(pB.name)}</span></span>` : isMulti ? `<span class="num">${m.players.length} Players · <span style="color:${actPl.color};">${esc(actPl.name)}</span></span>` : `<span style="color:${actPl.color};">${esc(actPl.name)}</span>`}
               </div>
               ${is2P && typeof renderWinProbBarHTML === "function" ? renderWinProbBarHTML(m) : ""}
               <div class="tv-stats-scroll">${statRowsHTML}</div>

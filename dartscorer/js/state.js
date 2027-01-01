@@ -3,7 +3,7 @@
 /* ============================================================================
    1. CONSTANTS, STORAGE & INITIAL STATE
    ============================================================================ */
-const APP_VERSION = "2.14.1";
+const APP_VERSION = "2.14.2";
 const STORAGE_KEY = "ochepro_state_v4";
 const UI_PREFS_KEY = "ochepro_ui_prefs_v1";
 const ACCOUNT_META_KEY = "ochepro_account_meta_v1";
