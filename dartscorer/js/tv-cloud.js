@@ -4,8 +4,27 @@
    rooms/CODE = { owner: phoneUid, state: "<json>", screens: { id: true } } */
 
 let cloudReady = null;
+let authHydratedPromise = null;
 
-// Start Firebase once; always return the current auth UID (reuses official account if signed in).
+// Wait for Firebase Auth to finish restoring any persisted IndexedDB session
+// before checking currentUser (prevents signInAnonymously from overwriting an official login).
+function waitForFirebaseAuthInit(auth) {
+  if (!auth) return Promise.resolve(null);
+  if (!authHydratedPromise) {
+    authHydratedPromise = (typeof auth.authStateReady === "function"
+      ? auth.authStateReady()
+      : new Promise((resolve) => {
+          const unsub = auth.onAuthStateChanged(
+            () => { try { unsub(); } catch (_) {} resolve(); },
+            () => { try { unsub(); } catch (_) {} resolve(); }
+          );
+        })
+    ).catch(() => { authHydratedPromise = null; });
+  }
+  return authHydratedPromise.then(() => auth.currentUser || null);
+}
+
+// Start Firebase once; always wait for persisted auth hydration before falling back to anonymous.
 function initCloud() {
   if (!cloudReady) {
     cloudReady = new Promise((resolve, reject) => {
@@ -25,9 +44,11 @@ function initCloud() {
     cloudReady.catch(() => { cloudReady = null; }); // allow retry later
   }
   return cloudReady.then(() => {
-    const current = firebase.auth().currentUser;
-    if (current) return { db: firebase.database(), uid: current.uid };
-    return firebase.auth().signInAnonymously().then(cred => ({ db: firebase.database(), uid: cred.user.uid }));
+    const auth = firebase.auth();
+    return waitForFirebaseAuthInit(auth).then((user) => {
+      if (user) return { db: firebase.database(), uid: user.uid };
+      return auth.signInAnonymously().then(cred => ({ db: firebase.database(), uid: cred.user.uid }));
+    });
   });
 }
 

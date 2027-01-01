@@ -875,10 +875,7 @@ async function lookupAccountByHandle(rawHandle) {
   const handle = cleanHandle(rawHandle);
   if (handle.length < 3) throw new Error("Enter a handle (at least 3 characters).");
   const { db } = await ensureFirebaseApp();
-  // Ensure we have at least an auth session (real or anon) to read handles
-  if (!firebase.auth().currentUser) {
-    await firebase.auth().signInAnonymously();
-  }
+  // handles/ and publicProfiles/ are publicly readable — never call signInAnonymously() here
   const uidSnap = await db.ref("handles/" + handle).once("value");
   if (!uidSnap.exists()) throw new Error(`No official account found for @${handle}.`);
   const uid = uidSnap.val();
@@ -1231,7 +1228,6 @@ async function refreshLinkedPlayerProfile(playerId) {
   if (!p || !p.linkedUid) return;
   try {
     const { db } = await ensureFirebaseApp();
-    if (!firebase.auth().currentUser) await firebase.auth().signInAnonymously();
     const snap = await db.ref("publicProfiles/" + p.linkedUid).once("value");
     if (!snap.exists()) { toast("Official profile not found", "am"); return; }
     const pub = snap.val();
@@ -1519,6 +1515,10 @@ async function onSignedInUser(fbUser) {
     displayName: fbUser.displayName || "",
     providerId: fbUser.providerData?.[0]?.providerId || "password"
   };
+  const cachedMeta = loadAccountMeta();
+  if (!ui.account.profile && cachedMeta.cachedProfile && cachedMeta.cachedProfile.uid === uid) {
+    ui.account.profile = cachedMeta.cachedProfile;
+  }
   ui.account.syncStatus = "syncing";
   ui.account.error = "";
   refreshAccountUI();
@@ -1574,7 +1574,19 @@ async function onSignedInUser(fbUser) {
     // Prevent cross-account local data pollution when switching between different accounts in the same browser
     const meta = loadAccountMeta();
     const switchedAccount = !!(meta.lastAccountUid && meta.lastAccountUid !== uid);
-    saveAccountMeta({ lastAccountUid: uid });
+    saveAccountMeta({
+      lastAccountUid: uid,
+      cachedProfile: {
+        uid,
+        handle: profile.handle || "",
+        name: profile.name || "",
+        color: profile.color || "#71e3ed",
+        flag: profile.flag || "",
+        avatarDataUrl: profile.avatarDataUrl || "",
+        avatarEmoji: profile.avatarEmoji || "",
+        primaryPlayerId: profile.primaryPlayerId || ""
+      }
+    });
 
     // Smart merge cloud syncData with local state (or replace cleanly if switching accounts)
     if (dataSnap.exists() && typeof dataSnap.val() === "string") {
@@ -1707,6 +1719,7 @@ async function submitEmailAuth(mode) {
 
   try {
     const { auth } = await ensureFirebaseApp();
+    await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
     window.__justSignedInExplicitly = true;
     if (mode === "signup") {
       window.__pendingSignupProfile = { name, handle };
@@ -1744,6 +1757,7 @@ async function signInWithGoogleAccount() {
 
   try {
     const { auth } = await ensureFirebaseApp();
+    await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
     window.__justSignedInExplicitly = true;
     const provider = new firebase.auth.GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
@@ -1791,6 +1805,7 @@ async function signOutOfficialAccount() {
     clearTimeout(accountSyncTimer);
     await auth.signOut();
     if (typeof cloudReady !== "undefined") cloudReady = null;
+    saveAccountMeta({ cachedProfile: null });
     ui.account.user = null;
     ui.account.profile = null;
     ui.account.incomingLinkRequests = [];
